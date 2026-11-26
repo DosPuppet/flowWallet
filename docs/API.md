@@ -1,12 +1,12 @@
 # Interfaces HTTP
 
-État au lot 3 (26/11/2026). Ce document décrit les interfaces HTTP des serveurs, au fur et à mesure qu'elles existent. Les échanges dans leur ensemble sont dans `FLUX.md`.
+État au lot 4 (26/11/2026). Ce document décrit les interfaces HTTP des serveurs, au fur et à mesure qu'elles existent. Les échanges dans leur ensemble sont dans `FLUX.md`.
 
 | Serveur | Préfixe | Appelé par | État |
 |---|---|---|---|
 | HSM simulé | `/hsm/v1` | La passerelle de signature, et elle seule | **En place (lot 2)** |
 | Passerelle de signature | `/gateway/v1` | Le serveur de workflows ; les deux applications, en lecture | **En place (lot 3)** |
-| Serveur de workflows | `/api` | Les deux applications | Point d'état seulement ; lot 4 |
+| Serveur de workflows | `/api` | Les deux applications | **En place (lot 4)** |
 
 Chaque serveur expose `GET <préfixe>/status`, qui répond `{"service":"<nom>","status":"UP"}` sans rien dire d'autre.
 
@@ -304,3 +304,200 @@ Les trois premiers états occupent le compte. La passerelle les fait avancer d'e
 | `gateway.priority-fee-wei` | Pourboire proposé, en wei par unité de gaz | 1 gwei |
 | `gateway.allowed-origins` | Origines web admises aux lectures publiques | Les deux applications locales |
 | `flowwallet.database.data-dir` (`FLOWWALLET_DATABASE_DATA_DIR`) | Dossier de la base PostgreSQL embarquée | `var/gateway/pg` |
+
+## 3. Serveur de workflows — `/api`
+
+Écoute : `127.0.0.1:8081`. C'est le seul serveur que les deux applications appellent pour agir. Il reçoit les objets signés par les navigateurs, leur applique les règles, les garde tels quels et en déduit l'état des transactions ; il remet à la passerelle ce qu'elle doit vérifier et exécuter. Il n'a ni clé, ni accès au HSM, ni accès à la blockchain.
+
+### 3.1 Accès
+
+| Ouvert sans session | Usage |
+|---|---|
+| `GET /api/status` | Point d'état |
+| `GET /api/bootstrap` | État de l'initialisation |
+| `POST /api/bootstrap` | Proposer la version initiale — avec le code d'initialisation |
+| `POST /api/auth/challenge`, `POST /api/auth/login` | Se connecter |
+| `POST /api/enrolments` | Déposer une demande d'enrôlement — avec un code d'invitation |
+
+Tout le reste exige une session : `Authorization: Bearer <jeton de session>`. Sans elle : `401 API_UNAUTHORIZED`. Une session a un rôle, tiré de la version courante de la configuration : `ADMIN` ou `USER`. Un administrateur ne crée, ne valide ni n'envoie de transaction ; un utilisateur ne touche pas à la configuration (`403 API_FORBIDDEN`). Une personne retirée de la configuration perd sa session.
+
+**Une session ne donne aucune autorité.** Elle dit qui parle. Chaque acte qui compte est un objet signé, et le serveur exige que cet objet soit signé par la personne connectée (`403 API_SIGNER_MISMATCH`) : on ne présente pas l'objet d'un autre.
+
+Le code d'initialisation se présente ainsi : `Authorization: Bootstrap <code>`. Il ne vaut que tant qu'aucune configuration n'existe.
+
+Les requêtes des navigateurs ne sont admises que depuis les origines des deux applications (`workflow.allowed-origins`).
+
+### 3.2 Écriture des requêtes
+
+Comme pour la passerelle : JSON strict (`400 API_REQUEST_INVALID`), 4 Mio au plus (`413 API_REQUEST_TOO_LARGE`), enveloppes signées en base64url de leurs octets. Un refus du protocole ou d'une règle donne `422` avec son code (`ENV_*`, `OBJ_*`, `CFG_*`, `TX_*`). Un refus de la passerelle est relayé tel quel : même statut, même code (`GW_*`).
+
+### 3.3 Initialisation
+
+**État** — `GET /api/bootstrap`
+
+```
+{"state": "EMPTY" | "PROPOSED" | "INITIALIZED", "anchor": "<empreinte>" | null, "gatewayError": "<code>" | null}
+```
+
+**Proposer la version initiale** — `POST /api/bootstrap`, avec le code d'initialisation
+
+```json
+{"config": "<enveloppe custody.config, version 0>"}
+```
+
+Le serveur vérifie que c'est une version initiale valable, puis la présente à la passerelle. Si la passerelle l'accepte, l'état passe à `INITIALIZED`. Sinon il reste `PROPOSED`, avec le code du refus : typiquement `CFG_ANCHOR_MISMATCH` tant que l'empreinte (`anchor`) n'a pas été inscrite dans la passerelle. La même requête peut être refaite ensuite. `409 API_ALREADY_INITIALIZED` une fois initialisé.
+
+### 3.4 Enrôlement
+
+**Inviter** — `POST /api/invitations` (administrateur) : `{"personId": "bruno"}` → `{"personId": "bruno", "code": "…"}`. Le code est à remettre à la personne par un autre canal ; il ne sert qu'une fois, et pour elle.
+
+**Déposer une demande** — `POST /api/enrolments` (ouvert) : `{"enrolment": "<enveloppe custody.enrolment>"}`. La demande doit être signée par la clé qu'elle présente, et porter un code d'invitation valable (`422 API_INVITATION_INVALID`) — avant l'initialisation, le code d'initialisation.
+
+**Lire les demandes** — `GET /api/enrolments` (administrateur, ou code d'initialisation tant que rien n'existe) :
+
+```json
+[{"id": 3, "personId": "bruno", "keys": [{"alg": "ES256", "pub": "…"}], "keyIds": ["929d…9dd8"], "receivedAt": "…", "envelope": "…"}]
+```
+
+Une demande n'inscrit rien : les administrateurs reprennent la clé dans une version de configuration, après avoir vérifié son identifiant (`keyIds`) avec la personne.
+
+### 3.5 Connexion
+
+**Demander un défi** — `POST /api/auth/challenge` → `{"challenge": "…", "aud": "http://localhost:8081", "expiresAt": 1795001060}`
+
+**Répondre** — `POST /api/auth/login` : `{"login": "<enveloppe custody.login>"}`, où l'objet porte `challenge` et `aud` tels que reçus → `{"token": "…", "signer": "bruno", "role": "USER", "expiresAt": …}`
+
+| Refus | Cause |
+|---|---|
+| `409 API_NOT_INITIALIZED` | Aucune configuration : personne ne peut encore se connecter |
+| `422 API_PERSON_UNKNOWN` | Le signataire n'est ni administrateur ni utilisateur de la version courante |
+| `422 ENV_KEY_UNKNOWN`, `ENV_SIG_INVALID` | La signature n'est pas celle de ses clés |
+| `422 API_LOGIN_AUDIENCE` | La réponse est destinée à un autre serveur |
+| `422 API_LOGIN_EXPIRED` | La réponse est expirée, ou datée dans le futur |
+| `422 API_CHALLENGE_INVALID` | Défi inconnu, expiré, ou déjà utilisé |
+
+`GET /api/auth/me` rend `{"signer", "role"}` ; `POST /api/auth/logout` ferme la session.
+
+### 3.6 Configuration
+
+**Lire la chaîne** — `GET /api/config` → `{"anchor": "…", "versions": [{"seq", "hash", "envelope", "approvals"}]}`. C'est la copie du serveur ; les applications lisent la version courante auprès de la passerelle, qui fait foi (section 2.3).
+
+**Créer une clé de compte** — `POST /api/config/keys` (administrateur) → `{"keyRef", "publicKey", "address"}` : le serveur demande à la passerelle de créer une clé dans le HSM.
+
+**Brouillons** (administrateur) :
+
+| Requête | Effet |
+|---|---|
+| `POST /api/config/drafts` `{"content": {…}}` | Crée un brouillon ; `content` est un document de travail libre, sans valeur |
+| `PUT /api/config/drafts/{id}` `{"content": {…}}` | Le modifie, tant qu'il n'est pas figé |
+| `GET /api/config/drafts`, `GET /api/config/drafts/{id}` | Les lit |
+| `POST /api/config/drafts/{id}/freeze` `{"config": "<enveloppe custody.config>"}` | Le fige : l'auteur présente la version complète qu'il a signée. Elle est jugée aussitôt (numéro, version précédente, auteur, règles de publication) |
+| `POST /api/config/drafts/{id}/approvals` `{"approval": "<enveloppe custody.config-approval>"}` | L'approuve. Au quorum, la version est présentée à la passerelle |
+| `POST /api/config/drafts/{id}/publication` | La présente de nouveau à la passerelle, si elle l'avait refusée |
+
+```json
+{"id": 4, "status": "FROZEN", "author": "alice", "content": {…}, "envelope": "…", "hash": "a778…1138", "seq": 1,
+ "quorum": 2, "approvals": [{"signer": "alice", "envelope": "…"}], "error": null}
+```
+
+| `status` | Sens |
+|---|---|
+| `EDITING` | Modifiable |
+| `FROZEN` | Signé par son auteur ; attend les approbations, ou l'accord de la passerelle (`error` porte alors son refus) |
+| `PUBLISHED` | Accepté par la passerelle : c'est la version courante |
+| `OBSOLETE` | Une autre version a été publiée entre-temps ; à refaire à partir de la version courante |
+
+Refus propres : `404 API_DRAFT_UNKNOWN`, `409 API_DRAFT_STATE`, `409 API_DRAFT_OBSOLETE`.
+
+### 3.7 Transactions
+
+| Requête | Qui | Effet |
+|---|---|---|
+| `POST /api/transactions` `{"intent": "…"}` | Le créateur | Crée la transaction (`PROTOCOL.md`, section 7.4, « à la création ») |
+| `POST /api/transactions/{empreinte}/validations` `{"validation": "…"}` | Un valideur de l'étape en cours | Valide ou rejette |
+| `POST /api/transactions/{empreinte}/cancellation` `{"cancellation": "…"}` | Le créateur | Annule, tant que l'envoi n'a pas commencé |
+| `POST /api/transactions/{empreinte}/send-order` `{"sendOrder": "…"}` | Un membre du groupe d'envoi | Remet le dossier complet à la passerelle |
+| `GET /api/transactions` | Toute personne connectée | Liste |
+| `GET /api/transactions/{empreinte}` | Toute personne connectée | Détail, avec tous les objets signés |
+
+Résumé d'une transaction :
+
+```json
+{"intentHash": "30f1…506f", "state": "AWAITING_VALIDATION", "step": 2, "steps": 2, "creator": "bruno",
+ "account": "acc-main", "network": "local", "to": "0x7099…79c8", "amountWei": "250000000000000000",
+ "iat": 1795002000, "exp": 1795005600, "failureCode": null, "txHash": null}
+```
+
+Le détail y ajoute `intent`, `validations`, `cancellation` et `sendOrder` : les enveloppes telles que le serveur les a reçues. Le navigateur peut ainsi tout revérifier lui-même et afficher ce qui a été signé.
+
+| `state` | État du plan | Comment on y arrive |
+|---|---|---|
+| `AWAITING_VALIDATION` | En attente de validation (étape `step`/`steps`) | Intention admise ; quorum d'une étape atteint |
+| `READY_TO_SEND` | Validée, prête à envoyer | Quorum de la dernière étape atteint |
+| `SENDING` | Envoi en cours | La passerelle a accepté le dossier et réservé le nonce |
+| `SENT` | Envoyée | La transaction est diffusée ; `txHash` la désigne |
+| `CONFIRMED` | Confirmée | La transaction est minée |
+| `FAILED` | Échec | Refus définitif (`failureCode`) : configuration changée depuis la création, exécution abandonnée par la passerelle, transaction minée en échec |
+| `REJECTED` | Rejetée | Rejet signé d'un valideur |
+| `CANCELLED` | Annulée | Annulation signée du créateur |
+| `EXPIRED` | Expirée | L'intention a atteint son expiration avant l'envoi |
+
+À l'envoi, un refus passager de la passerelle laisse la transaction `READY_TO_SEND` : compte occupé (`409 GW_EXECUTION_PENDING`), frais au-dessus du plafond (`422 GW_FEE_ABOVE_CAP`), solde insuffisant, nœud ou passerelle injoignable (`503`). Le même ordre d'envoi pourra être représenté.
+
+Une opération faite dans un état qui ne la permet pas : `409 API_TRANSACTION_STATE`. Intention déjà reçue : `409 API_TRANSACTION_EXISTS`. Transaction inconnue : `404 API_TRANSACTION_UNKNOWN`.
+
+### 3.8 Tâches
+
+`GET /api/tasks` rend ce que la personne connectée a à faire :
+
+```json
+[{"kind": "VALIDATE", "intentHash": "30f1…506f", "step": 2, "draftId": null}]
+```
+
+| `kind` | Pour qui |
+|---|---|
+| `VALIDATE` | Un membre du groupe de l'étape en cours, qui n'a pas encore agi sur la transaction et n'en est pas le créateur |
+| `SEND` | Un membre du groupe d'envoi, dans les mêmes conditions, quand la transaction est prête |
+| `APPROVE` | Un administrateur qui n'a pas encore approuvé un brouillon figé |
+
+### 3.9 Soldes et journal
+
+`GET /api/accounts/{adresse}/balance?network={réseau}` relaie la lecture de solde de la passerelle.
+
+`GET /api/audit?after={numéro}` rend les lignes du journal du serveur :
+
+```json
+[{"id": 12, "at": "…", "actor": "chloe", "event": "VALIDATION", "code": "OK", "subject": "30f1…506f", "detail": null}]
+```
+
+Événements : `ACCES`, `INITIALISATION`, `CONNEXION`, `INVITATION`, `ENROLEMENT`, `CLE`, `BROUILLON`, `GEL`, `APPROBATION`, `PUBLICATION`, `INTENTION`, `VALIDATION`, `ANNULATION`, `ENVOI`. `code` vaut `OK` ou le code du refus. Ce journal aide à suivre ; il ne fait pas autorité : ce qui fait autorité, ce sont les objets signés.
+
+### 3.10 Codes propres au serveur de workflows
+
+| Code | Statut | Cause |
+|---|---|---|
+| `API_UNAUTHORIZED` | 401 | Pas de session, ou session expirée |
+| `API_FORBIDDEN` | 403 | La session n'a pas le rôle qu'il faut |
+| `API_SIGNER_MISMATCH` | 403 | L'objet n'est pas signé par la personne connectée |
+| `API_BOOTSTRAP_CODE` | 401 | Code d'initialisation absent ou faux |
+| `API_NOT_INITIALIZED`, `API_ALREADY_INITIALIZED` | 409 | Pas encore, ou déjà, de configuration |
+| `API_INVITATION_INVALID` | 422 | Code d'invitation inconnu, déjà utilisé, ou pour une autre personne |
+| `API_CHALLENGE_INVALID`, `API_LOGIN_AUDIENCE`, `API_LOGIN_EXPIRED`, `API_PERSON_UNKNOWN` | 422 | Connexion refusée (section 3.5) |
+| `API_DRAFT_UNKNOWN`, `API_DRAFT_STATE`, `API_DRAFT_OBSOLETE` | 404, 409 | Brouillon |
+| `API_TRANSACTION_UNKNOWN`, `API_TRANSACTION_STATE`, `API_TRANSACTION_EXISTS` | 404, 409 | Transaction |
+| `API_GATEWAY_UNAVAILABLE` | 503 | La passerelle ne répond pas |
+| `API_REQUEST_INVALID`, `API_REQUEST_TOO_LARGE` | 400, 413 | Requête mal formée, ou trop grande |
+
+### 3.11 Réglages
+
+| Réglage (variable d'environnement) | Rôle | Défaut |
+|---|---|---|
+| `workflow.gateway.access-token` (`WORKFLOW_GATEWAY_ACCESS_TOKEN`) | Jeton présenté à la passerelle | Aucun : obligatoire |
+| `workflow.bootstrap-code` (`WORKFLOW_BOOTSTRAP_CODE`) | Code d'initialisation, 32 caractères au moins | Aucun : obligatoire |
+| `workflow.gateway.url` | Adresse de la passerelle | `http://127.0.0.1:8082` |
+| `workflow.public-url` | Adresse sous laquelle les navigateurs joignent ce serveur ; c'est le `aud` d'une connexion | `http://localhost:8081` |
+| `workflow.allowed-origins` | Origines web admises | Les deux applications locales |
+| `workflow.session-minutes`, `workflow.challenge-seconds` | Durée d'une session ; d'un défi | 480 ; 60 |
+| `flowwallet.database.data-dir` (`FLOWWALLET_DATABASE_DATA_DIR`) | Dossier de la base PostgreSQL embarquée | `var/workflow/pg` |
+
+Il n'existe aucun réglage menant au HSM.

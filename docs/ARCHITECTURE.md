@@ -1,6 +1,6 @@
 # Architecture de l'application
 
-État au lot 3 (26/11/2026). Ce document décrit les composants, ce que chacun contient et ce qui les sépare. Les échanges entre eux sont dans `FLUX.md`, l'organisation du code dans `CODE.md`, le format des objets signés dans `PROTOCOL.md`.
+État au lot 4 (26/11/2026). Ce document décrit les composants, ce que chacun contient et ce qui les sépare. Les échanges entre eux sont dans `FLUX.md`, l'organisation du code dans `CODE.md`, le format des objets signés dans `PROTOCOL.md`.
 
 ## 1. Vue d'ensemble
 
@@ -81,8 +81,13 @@ Serveur Spring Boot. `127.0.0.1:8081`, préfixe `/api`.
 | | |
 |---|---|
 | Rôle | API des deux applications, brouillons, enchaînement des étapes, journal |
-| Contenu actuel | Application qui démarre ; `GET /api/status` |
-| Prévu (lot 4) | `/api/bootstrap`, `/auth`, `/enrolments`, `/config/drafts`, `/tasks`, `/transactions`, `/audit` |
+| Contenu actuel (lot 4) | `/api/bootstrap`, `/auth`, `/invitations`, `/enrolments`, `/config`, `/config/drafts`, `/tasks`, `/transactions`, `/accounts/{adresse}/balance`, `/audit`. Interface décrite dans `API.md` |
+| Initialisation | Avec un code d'initialisation ; la version initiale n'est retenue qu'une fois acceptée par la passerelle |
+| Sessions | Connexion par défi signé ; la session dit qui parle, sans donner d'autorité ; rôle administrateur ou utilisateur tiré de la version courante |
+| Configuration | Brouillons modifiables, puis figés (signés par leur auteur), puis approuvés ; au quorum, la version est présentée à la passerelle |
+| Transactions | Applique les mêmes règles que la passerelle, objet par objet ; garde les objets signés tels que reçus ; à l'ordre d'envoi, remet le dossier complet à la passerelle et suit l'exécution |
+| Base | PostgreSQL embarqué, propre au serveur : objets signés reçus, états, sessions, journal. Aucun secret de signature |
+| Ce qu'il ne peut pas | Fabriquer une validation (il n'a aucune clé) ; faire signer (il ne connaît que la passerelle, qui revérifie tout) |
 | Cloisonnement | La construction échoue si le module dépend, même indirectement, de `hsm-api`, de `chain-evm` ou de web3j |
 
 ### 3.5 Passerelle de signature — `backend/signing-gateway`
@@ -149,7 +154,7 @@ Python. Ne fait partie d'aucun serveur.
 | Donnée | Où | Lot |
 |---|---|---|
 | Clé d'un utilisateur ou d'un administrateur | Navigateur (IndexedDB), chiffrée ; fichier d'export chez la personne | 5 |
-| Brouillons, objets signés, tâches, journal | Base du serveur de workflows | 4 |
+| Brouillons, objets signés reçus, états des transactions, sessions, journal | Base du serveur de workflows (`var/workflow/pg`) | 4 — en place |
 | Chaîne de configuration vérifiée, exécutions, journal de la passerelle | Base de la passerelle (`var/gateway/pg`), accessible à elle seule | 3 — en place |
 | Clés des comptes | Magasin chiffré du HSM simulé : `var/hsm/keystore.json` | 2 — en place |
 | Journal du HSM | `var/hsm/journal.jsonl` | 2 — en place |
@@ -167,7 +172,19 @@ Base de la passerelle (schéma dans `signing-gateway/src/main/resources/db/migra
 
 Chaque service a sa base PostgreSQL. Celle de la passerelle lui est réservée : sinon le serveur de workflows pourrait effacer la trace d'une transaction exécutée et la rejouer. En local, PostgreSQL est embarqué et les données vont sous `var/` (hors git) ; voir `DECISIONS.md`, décision 3.7.
 
-Au lot 3, le serveur de workflows n'a pas encore de base.
+Base du serveur de workflows (schéma dans `workflow-server/src/main/resources/db/migration`) :
+
+| Table | Contenu |
+|---|---|
+| `config_version`, `config_approval` | Copie de la chaîne : une version n'y entre qu'après l'accord de la passerelle |
+| `bootstrap_proposal` | Version initiale proposée, tant que la passerelle ne l'a pas acceptée |
+| `invitation`, `enrolment` | Invitations (empreinte du code seulement) et demandes d'enrôlement reçues |
+| `auth_challenge`, `session` | Défis de connexion à usage unique ; sessions (empreinte du jeton seulement) |
+| `draft`, `draft_approval` | Brouillons de configuration et leurs approbations |
+| `tx`, `tx_validation`, `tx_object` | Transactions : l'intention, les validations, l'annulation, l'ordre d'envoi — tels que reçus |
+| `audit` | Journal : qui a tenté quoi, avec quelle issue |
+
+Les deux bases sont deux serveurs PostgreSQL distincts : le serveur de workflows ne peut pas lire ni modifier celle de la passerelle.
 
 ## 5. Version locale
 
@@ -177,7 +194,7 @@ Tout tourne sur le poste, à l'écoute de `127.0.0.1` seulement.
 |---|---|---|
 | Wallet | `http://localhost:4200` | Servi par `ng serve wallet` |
 | Concepteur | `http://localhost:4201` | Servi par `ng serve designer` |
-| Serveur de workflows | `http://127.0.0.1:8081` | Démarre, répond sur `/api/status` |
+| Serveur de workflows | `http://127.0.0.1:8081` | Complet |
 | Passerelle de signature | `http://127.0.0.1:8082` | Complète |
 | HSM simulé | `http://127.0.0.1:8083` | Complet : les trois opérations, avec jeton |
 | Nœud Ethereum local | `http://127.0.0.1:8545` (anvil) | Lancé par les tests de `chain-evm` sur un port libre |
@@ -194,7 +211,7 @@ Ce que la version locale ne prouve pas : le cloisonnement réseau entre les serv
 | 1 — Protocole et règles | `custody-protocol` complet, `custody-rules` | **Fait** |
 | 2 — HSM simulé | Les trois opérations, clés chiffrées, journal | **Fait** |
 | 3 — Passerelle | Contrôles 0 à 13, exécutions reprenables | **Fait** (essai Sepolia en attente) |
-| 4 — Serveur de workflows | API, cycle de vie, journal | À faire |
+| 4 — Serveur de workflows | API, cycle de vie, journal | **Fait** |
 | 5 — Wallet | Écrans de l'utilisateur | À faire |
 | 6 — Concepteur | Écrans de l'administrateur | À faire |
 | 7 — Livraison locale | Lancement en une commande, scénario de démonstration | À faire |

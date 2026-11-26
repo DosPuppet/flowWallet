@@ -271,3 +271,56 @@ Accès aux données par `JdbcClient` et SQL écrit à la main : pas d'ORM.
 - Nombre de confirmations : une exécution est `CONFIRMED` dès le premier bloc. Suffisant sur le nœud local ; à régler pour un réseau public (réorganisations).
 - La base locale PostgreSQL accepte toute connexion venue du poste : en local, « accessible à elle seule » repose sur le fait que seul le service connaît son port et son dossier (limite 7).
 
+## Lot 4 — 26/11/2026
+
+Aucune version n'a changé ; aucune dépendance n'a été ajoutée.
+
+### 1. Choix faits en cours de lot
+
+**1.1 — Initialisation en deux secrets d'exploitation.** Le plan cite l'initialisation sans la décrire. Retenu : un *code d'initialisation* (réglage du serveur de workflows) autorise à proposer la version initiale tant qu'aucune configuration n'existe ; l'*ancre* (réglage de la passerelle) dit laquelle est la bonne. Le serveur n'est initialisé que lorsque la passerelle a accepté la version. L'empreinte passe de l'administrateur à l'exploitant par un canal que le serveur ne contrôle pas.
+
+**1.2 — Enrôlement par invitation.** Un administrateur crée une invitation pour une personne ; elle dépose sa clé avec le code, dans un objet signé par cette clé. Le format `custody.enrolment`, provisoire depuis le lot 0, est confirmé tel quel : `invitation` porte le code. Avant l'initialisation, le code est le code d'initialisation. Une demande n'inscrit rien.
+
+**1.3 — Connexion par défi signé, session au porteur.** Le serveur rend un défi à usage unique ; la réponse `custody.login` porte le défi et l'adresse du serveur (`aud`). La session est un jeton aléatoire, gardé sous forme d'empreinte. Elle ne donne aucune autorité : le serveur exige que chaque objet présenté soit signé par la personne connectée (`API_SIGNER_MISMATCH`).
+
+**1.4 — Deux rôles, tirés de la version courante** : administrateur (configuration) ou utilisateur (transactions). Une personne retirée de la configuration perd sa session à la requête suivante.
+
+**1.5 — Un brouillon est un document libre ; ce qui compte est la version signée.** Le contenu d'un brouillon n'a aucune valeur et n'est pas comparé à la version que l'auteur signe en le figeant. C'est la version signée qui est jugée, approuvée et publiée.
+
+**1.6 — Publication automatique au quorum.** La dernière approbation nécessaire déclenche la présentation à la passerelle. Si elle refuse, le brouillon reste figé avec le code du refus et peut être représenté. Une version n'entre dans la chaîne du serveur qu'après l'accord de la passerelle : la chaîne du serveur n'est jamais en avance sur celle qui fait foi.
+
+**1.7 — Les autres brouillons figés deviennent obsolètes** quand une version est publiée : ils citaient l'ancienne version courante.
+
+**1.8 — Le serveur applique les règles avant la passerelle**, avec le même code (`custody-rules`). À l'ordre d'envoi, il vérifie lui-même le dossier complet, puis le remet à la passerelle, qui le revérifie. Un refus passager de la passerelle (compte occupé, frais, solde, panne) laisse la transaction prête à envoyer ; seuls un changement de configuration et l'expiration la ferment.
+
+**1.9 — Refus de la passerelle relayés tels quels** : même statut HTTP, même code. Les applications n'ont qu'un vocabulaire de refus à connaître.
+
+**1.10 — État « Échec » élargi.** Le plan le réserve à la transaction minée en échec. Il couvre aussi les refus définitifs : configuration changée depuis la création, exécution abandonnée par la passerelle. `failureCode` dit lequel.
+
+**1.11 — Exclusion par verrou en mémoire.** Les opérations qui changent un brouillon ou une transaction s'excluent par des méthodes `synchronized` : le serveur tourne en un seul exemplaire (limite 17).
+
+**1.12 — Tout le monde voit tout.** Toute personne connectée lit toutes les transactions et le journal (limite 18). Les tâches, elles, sont calculées pour chacun.
+
+**1.13 — Le serveur ne se resynchronise pas sur la passerelle.** S'il perd sa base, il ne relit pas la chaîne auprès d'elle. Le cas courant est couvert : une publication interrompue entre la passerelle et le serveur se rejoue sans dommage, la passerelle acceptant de revoir une version qu'elle connaît.
+
+### 2. Critère d'acceptation du lot
+
+| Critère du plan | Tenu par |
+|---|---|
+| Parcours complet par l'API | `tools/tests/test_workflow_server.py`, sur quatre processus réels (nœud, HSM simulé, passerelle, serveur de workflows) : initialisation, enrôlement de sept personnes, brouillon figé puis approuvé par le quorum et publié par la passerelle, connexion de chacun, transaction créée, validée étape par étape, envoyée, confirmée sur le nœud ; puis rejet, annulation, expiration, rôles, origines web |
+| Initialisation, connexion, enrôlement, brouillons, tâches, cycle de vie, journal | Même fichier, et `WorkflowApiTest` (Java) pour ce que la vraie passerelle ne permet pas de provoquer à volonté : refus passagers, exécution abandonnée, configuration changée en cours de route, publication refusée puis représentée |
+| Aucune dépendance ni jeton menant au HSM | Règle enforcer du module (ni `hsm-api`, ni `chain-evm`, ni web3j, même par transitivité) ; le serveur n'a aucun réglage menant au HSM ; son jeton, présenté au HSM, est refusé (`test_workflow_server_has_no_path_to_the_hsm`) |
+
+### 3. Écarts par rapport au plan
+
+| Écart | Raison |
+|---|---|
+| `/api/invitations`, `/api/config`, `/api/config/keys`, `/api/accounts/{adresse}/balance`, absents de la liste du plan | Enrôlement par invitation (1.2) ; lecture de la chaîne ; création d'une clé de compte et lecture de solde, relayées à la passerelle |
+| État « Échec » élargi | Décision 1.10 |
+
+### 4. Questions ouvertes
+
+- Affichage de ce qui est signé et contrôle de la chaîne par les applications : lots 5 et 6.
+- Où ranger, en local, les secrets des trois serveurs : lot 7, avec le lancement en une commande.
+- Durée d'une session (huit heures) et d'un défi (une minute) : valeurs de départ.
+

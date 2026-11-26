@@ -281,3 +281,38 @@ class Gateway(Process):
     def stop(self) -> None:
         super().stop()
         stop_leftover_postgres(self.data_dir)
+
+
+class WorkflowServer(Process):
+    """Serveur de workflows, avec sa base PostgreSQL embarquée. Il ne reçoit aucun secret du HSM."""
+
+    def __init__(self, work_dir: Path, *, gateway_url: str, gateway_token: str | None = GATEWAY_TOKEN,
+                 bootstrap_code: str | None = BOOTSTRAP_CODE, wait: bool = True):
+        self.port = free_port()
+        self.url = f"http://127.0.0.1:{self.port}"
+        self.public_url = f"http://localhost:{self.port}"
+        self.data_dir = work_dir / "workflow" / "pg"
+        env = _service_env(
+            WORKFLOW_GATEWAY_ACCESS_TOKEN=gateway_token, WORKFLOW_BOOTSTRAP_CODE=bootstrap_code,
+            FLOWWALLET_DATABASE_DATA_DIR=str(self.data_dir),
+        )
+        command = [
+            "java", "-jar", str(jar("workflow-server")), f"--server.port={self.port}",
+            f"--workflow.gateway.url={gateway_url}", f"--workflow.public-url={self.public_url}",
+            "--workflow.track-interval-ms=300",
+        ]
+        super().__init__("workflow", command, work_dir, env)
+        if wait:
+            self.wait_for(f"{self.url}/api/status")
+
+    def call(self, method: str, path: str, body: dict | None = None, token: str | None = None, authorization: str | None = None):
+        headers = {}
+        if token is not None:
+            headers["Authorization"] = f"Bearer {token}"
+        if authorization is not None:
+            headers["Authorization"] = authorization
+        return requests.request(method, self.url + path, json=body, headers=headers, timeout=60)
+
+    def stop(self) -> None:
+        super().stop()
+        stop_leftover_postgres(self.data_dir)

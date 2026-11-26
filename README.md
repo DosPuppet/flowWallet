@@ -21,7 +21,9 @@ Réseau local ou de test uniquement. Le HSM est simulé.
 
 - **Lot 3** (26/11/2026) : passerelle de signature — elle revérifie tout le dossier, construit la transaction, la fait signer par le HSM et la diffuse ; exécutions enregistrées étape par étape et reprises après un arrêt brutal ; base PostgreSQL embarquée.
 
-Le serveur de workflows et les écrans viennent aux lots 4 à 7.
+- **Lot 4** (26/11/2026) : serveur de workflows — initialisation, enrôlement, connexion par défi signé, brouillons de configuration figés puis approuvés, transactions de la création à la confirmation, tâches, journal. Le parcours complet se joue par l'API, sur les quatre services réels.
+
+Les écrans du wallet et du concepteur viennent aux lots 5 et 6, la livraison locale au lot 7.
 
 ## Où lire quoi
 

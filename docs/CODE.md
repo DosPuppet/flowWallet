@@ -1,6 +1,6 @@
 # Architecture du code
 
-État au lot 3 (26/11/2026). Ce document dit où se trouve chaque chose dans le dépôt, comment les modules dépendent les uns des autres et quelles conventions suit le code. Les composants vus de l'extérieur sont dans `ARCHITECTURE.md`.
+État au lot 4 (26/11/2026). Ce document dit où se trouve chaque chose dans le dépôt, comment les modules dépendent les uns des autres et quelles conventions suit le code. Les composants vus de l'extérieur sont dans `ARCHITECTURE.md`.
 
 ## 1. Arborescence
 
@@ -146,6 +146,7 @@ Réglages : `src/main/resources/application.properties` ; les secrets viennent d
 | `StrictBody` | Corps de requête lu en JSON strict, membre par membre ; enveloppes en base64url |
 | `ApiException`, `RefusalHandler` | Refus avec statut et code ; réponse `{"error":"CODE"}` ; un refus du protocole donne 422 |
 | `Tokens` | Lecture de l'en-tête `Authorization`, comparaison en temps constant, tirage |
+| `JsonText` | Écrit en texte JSON une valeur lue strictement (brouillons) ; jamais un contenu signé |
 
 **`signing-gateway`** — paquet `io.flowwallet.gateway` (lot 3)
 
@@ -168,14 +169,31 @@ Le sens des appels : `GatewayController` → `ConfigStore`, `ExecutionService` �
 
 Tests : `GatewayIT` — le service entier à travers HTTP, avec PostgreSQL embarqué, nœud anvil réel et HSM de test (`TestHsm`) ; il rejoue tous les dossiers de `transactions.json` et éprouve chaque contrôle propre à la passerelle.
 
-**`workflow-server`** — paquet `io.flowwallet.workflow`
+**`workflow-server`** — paquet `io.flowwallet.workflow` (lot 4)
 
 | Classe | Rôle |
 |---|---|
-| `WorkflowServerApplication` | Point d'entrée Spring Boot |
-| `StatusController` | `GET /api/status` |
+| `WorkflowServerApplication`, `StatusController` | Point d'entrée ; point d'état |
+| `WorkflowProperties`, `WorkflowConfiguration` | Réglages (passerelle, code d'initialisation, origines web) ; assemblage |
+| `SessionFilter`, `Caller` | Exige une session hors des chemins ouverts ; la personne connectée, son rôle, et le contrôle « l'objet est signé par celui qui le présente » |
+| `ApiController` | Interface HTTP ; chaque opération est consignée avec son issue |
+| `Onboarding` | Initialisation (version initiale, ancre) et enrôlement (invitations, demandes) |
+| `Sessions` | Connexion par défi signé ; sessions |
+| `ChainStore` | Copie de la chaîne de configuration, revérifiée au démarrage |
+| `Drafts` | Brouillons : modifier, figer, approuver, publier ; obsolescence |
+| `Transactions` | Cycle de vie d'une transaction : créer, valider ou rejeter, annuler, envoyer, suivre ; tâches |
+| `TransactionTracker` | Suivi périodique : expirations, issue des envois |
+| `Gateway`, `HttpGateway` | Ce que le serveur attend de la passerelle ; son client HTTP |
+| `AuditLog` | Journal ; `audited` exécute une opération et consigne son issue |
+| `ApiCodes` | Codes de refus `API_*` |
 
-Réglages : `src/main/resources/application.properties` (adresse d'écoute `127.0.0.1`, port).
+Le sens des appels : `ApiController` → `Onboarding`, `Sessions`, `Drafts`, `Transactions` → `ConfigChain`, `TransactionRules` (custody-rules), `Gateway`, base. Aucune de ces classes ne connaît le HSM ni la blockchain : le module ne peut pas en dépendre (règle enforcer). Schéma de la base : `src/main/resources/db/migration/V1__workflow.sql`.
+
+`Drafts` et `Transactions` s'excluent l'une l'autre par des méthodes `synchronized` : le serveur de workflows tourne en un seul exemplaire.
+
+Tests : `WorkflowApiTest` — le service entier à travers HTTP, avec PostgreSQL embarqué et une passerelle de test dont on règle les réponses (`FakeGateway`) ; les objets signés viennent des vecteurs, les connexions sont signées par `TestSigner`.
+
+Réglages : `src/main/resources/application.properties` ; les secrets viennent de `WORKFLOW_GATEWAY_ACCESS_TOKEN` et `WORKFLOW_BOOTSTRAP_CODE`.
 
 ## 3. Frontend — `frontend/`
 
@@ -245,7 +263,7 @@ Elle ne fait partie d'aucune application et n'est servie que par les tests (`too
 | `proof/java_tool.py` | Compile et appelle `ProofTool` (Java) |
 | `proof/chromium.py` | Construit, sert et pilote la page de preuve (Playwright) |
 | `proof/hsm.py` | Construit le HSM simulé, le lance comme un vrai processus sur un port libre, l'appelle |
-| `proof/stack.py` | Lance nœud anvil, HSM simulé et passerelle comme de vrais processus ; relais JSON-RPC qui peut retenir la diffusion |
+| `proof/stack.py` | Lance nœud anvil, HSM simulé, passerelle et serveur de workflows comme de vrais processus ; relais JSON-RPC qui peut retenir la diffusion |
 | `proof/scenario.py` | Le scénario de démonstration, construit et signé à l'instant courant |
 | `tests/conftest.py` | Fixtures : vecteurs, outil Java, Chromium |
 | `tests/test_vectors_python.py` | Vecteurs communs rejoués en Python |
@@ -253,6 +271,7 @@ Elle ne fait partie d'aucune application et n'est servie que par les tests (`too
 | `tests/test_proof_cross.py` | Preuves croisées sur signatures fraîches |
 | `tests/test_hsm_simulator.py` | Le HSM simulé de l'extérieur : signature vérifiée par eth-account, refus sans jeton, redémarrage, refus de démarrer |
 | `tests/test_gateway.py` | La passerelle de l'extérieur : transfert sur le nœud local, arrêt brutal puis reprise, envois simultanés |
+| `tests/test_workflow_server.py` | Le parcours complet par l'API, sur les quatre services réels : initialisation, enrôlement, publication, transaction jusqu'au transfert ; rejet, annulation, expiration, rôles |
 | `tests/test_schemas.py` | Schémas JSON contre les vecteurs ; accord entre les schémas et le lecteur d'objets Java |
 | `tests/test_vectors_reproducible.py` | Les fichiers de vecteurs sont ceux que les producteurs écrivent |
 | `requirements.txt`, `pytest.ini` | Dépendances et réglages de pytest |
@@ -281,11 +300,11 @@ Ce qui n'est codé **qu'une fois**, en Java : la forme des objets (`ObjectReader
 
 | Où | Commande | Ce qui tourne |
 |---|---|---|
-| `backend/` | `./mvnw verify` | Vecteurs du protocole et des règles, HSM simulé (unitaires et HTTP), démarrage des trois serveurs, transfert sur un nœud anvil, règle de cloisonnement |
+| `backend/` | `./mvnw verify` | Vecteurs du protocole et des règles, HSM simulé, passerelle (base embarquée, nœud anvil, HSM de test), serveur de workflows (base embarquée, passerelle de test), règle de cloisonnement |
 | `frontend/` | `ng test --watch=false` | Vecteurs sous Node, composants des deux applications |
-| racine | `pytest tools` | Vecteurs en Python et dans Chromium, schémas, preuves croisées, fichiers de vecteurs à jour, HSM simulé lancé comme un processus |
+| racine | `pytest tools` | Vecteurs en Python et dans Chromium, schémas, preuves croisées, fichiers de vecteurs à jour ; puis les services lancés comme de vrais processus : HSM simulé, passerelle, parcours complet par le serveur de workflows |
 
-`pytest tools` compile lui-même l'outil Java, la page de preuve et le jar du HSM simulé : il n'a pas besoin d'une construction préalable, seulement de `source ./env.sh`.
+`pytest tools` compile lui-même l'outil Java, la page de preuve et les jars des trois serveurs : il n'a pas besoin d'une construction préalable, seulement de `source ./env.sh`.
 
 Un test qui a besoin d'un outil absent (anvil, Chromium) **échoue** avec un message qui dit quoi faire ; il n'est pas sauté en silence.
 

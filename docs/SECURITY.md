@@ -1,6 +1,6 @@
 # Sécurité — modèle de menace
 
-Écrite au lot 0, mise à jour aux lots 1 à 3 (26/11/2026). Elle est complétée à chaque lot : un contrôle n'y est déclaré « en place » que lorsqu'un test le prouve.
+Écrite au lot 0, mise à jour aux lots 1 à 4 (26/11/2026). Elle est complétée à chaque lot : un contrôle n'y est déclaré « en place » que lorsqu'un test le prouve.
 
 ## 1. Ce que l'on protège
 
@@ -41,11 +41,27 @@
 | Appeler le HSM directement | Aucune dépendance ni jeton menant au HSM ; la construction l'interdit ; le HSM refuse tout appel sans jeton | En place (lots 0 et 2) : `HSM_UNAUTHORIZED`. Le jeton n'est remis qu'à la passerelle (lot 3) |
 | Publier une configuration de son cru | Chaîne depuis l'ancre, approbations du quorum des administrateurs de la version précédente | Règles en place (lot 1) : `CFG_*`. Ancre inscrite dans la passerelle : lot 3 |
 | Publier une configuration piégée (un administrateur dans un groupe, une clé pour deux personnes, un workflow qu'une seule personne peut dérouler) | Règles de publication | En place (lot 1) : `CFG_ADMIN_IN_GROUP`, `CFG_KEY_SHARED`, `CFG_WORKFLOW_UNSATISFIABLE` |
-| Figer les applications sur une ancienne configuration | Les applications lisent la version courante auprès de la passerelle | Lots 3, 5, 6 |
+| Figer les applications sur une ancienne configuration | Les applications lisent la version courante auprès de la passerelle | Lecture publique en place (lot 3) ; usage par les applications aux lots 5 et 6 |
 | Effacer la trace d'une exécution pour la rejouer | La base de la passerelle est un autre serveur PostgreSQL que la sienne ; une intention déjà exécutée n'est jamais rejugée | En place (lot 3), avec la limite 7 |
 | Faire exécuter deux fois la même intention, ou deux dossiers en même temps sur un compte | Une exécution par intention ; une à la fois par compte, sous verrou | En place (lot 3) : `GW_EXECUTION_PENDING` |
 | Faire publier une version dont un compte a une adresse étrangère au HSM | La passerelle compare l'adresse du compte à celle de sa clé dans le HSM | En place (lot 3) : `GW_ACCOUNT_KEY_MISMATCH` |
 | Abuser du jeton de la passerelle | Le jeton ne permet que de présenter des objets signés, créer des clés inutilisées et relever les frais d'une transaction déjà autorisée, sous les plafonds | En place (lot 3) |
+
+### Ce que le serveur de workflows fait lui-même (lot 4)
+
+Le serveur n'est pas de confiance, mais il applique tout de même les règles : il refuse tôt ce que la passerelle refuserait, et il protège les personnes les unes des autres.
+
+| Menace | Mesure | État |
+|---|---|---|
+| Se connecter sous le nom d'un autre | Connexion par défi signé, vérifiée avec les clés de la version courante ; défi à usage unique, lié à l'adresse du serveur | En place (lot 4) : `ENV_KEY_UNKNOWN`, `API_CHALLENGE_INVALID`, `API_LOGIN_AUDIENCE` |
+| Présenter l'objet signé par un autre | Tout objet présenté doit être signé par la personne connectée | En place (lot 4) : `API_SIGNER_MISMATCH` |
+| Vol d'un jeton de session ou d'un code d'invitation dans la base | Seules leurs empreintes sont gardées | En place (lot 4) |
+| Un utilisateur touche à la configuration, un administrateur aux transactions | Rôle tiré de la version courante ; la session tombe si la personne en est retirée | En place (lot 4) : `API_FORBIDDEN` |
+| S'enrôler sans y être invité, ou sous le nom d'un autre | Code d'invitation à usage unique, pour une personne ; la demande est signée par la clé qu'elle présente | En place (lot 4) : `API_INVITATION_INVALID` |
+| Initialiser le système à la place des administrateurs | Code d'initialisation, puis ancre inscrite à la main dans la passerelle | En place (lot 4) : `API_BOOTSTRAP_CODE`, `CFG_ANCHOR_MISMATCH` |
+| Appel depuis une page web tierce | Seules les origines des deux applications sont admises | En place (lot 4) |
+
+Une session volée permet de lire, pas d'agir : agir demande la clé de la personne.
 
 ## 4. Clé d'une personne
 
@@ -96,7 +112,7 @@ Ce que le HSM simulé ne fait pas, par conception : il ne vérifie aucune règle
 
 S'y ajoutent, au lot 0 :
 
-9. **Le serveur de workflows n'existe pas encore** (lot 4) : la passerelle applique déjà toutes les règles, mais c'est encore un outil de test qui lui présente les dossiers.
+9. **Les écrans n'existent pas encore** (lots 5 et 6) : le parcours complet est joué par l'API. Tant que le wallet n'affiche pas ce qui est signé, rien ne protège une personne contre un objet qu'on lui ferait signer à l'aveugle.
 10. **Les clés de `protocol/vectors/` sont publiques.** Elles ne servent qu'aux tests et ne doivent jamais être inscrites dans une configuration réelle ni recevoir de fonds.
 
 S'y ajoutent, au lot 2 :
@@ -110,4 +126,12 @@ S'y ajoutent, au lot 3 :
 14. **Une seule confirmation.** Une exécution est tenue pour confirmée dès le premier bloc ; sur un réseau public, une réorganisation de la chaîne pourrait la défaire.
 15. **La base locale PostgreSQL accepte toute connexion venue du poste.** En local, « accessible à la passerelle seule » tient à ce qu'elle seule connaît le port et le dossier de sa base ; le vrai cloisonnement vient avec le déploiement.
 16. **Qui détient le jeton de la passerelle peut créer des clés dans le HSM** et faire grossir son magasin. Ces clés ne servent à rien sans une version de configuration approuvée.
+
+S'y ajoutent, au lot 4 :
+
+17. **Le serveur de workflows tourne en un seul exemplaire** : ses opérations s'excluent par un verrou en mémoire, pas par la base.
+18. **Toute personne connectée voit toutes les transactions** et le journal du serveur. Le cloisonnement de la lecture par groupe n'est pas dans le périmètre.
+19. **Le code d'initialisation est un secret d'exploitation statique.** Il ne sert plus une fois la configuration initialisée, mais reste dans l'environnement du service.
+20. **L'enrôlement ne prouve que la possession de la clé.** Que la clé soit bien celle de la personne se vérifie hors du système, entre elle et un administrateur (identifiant de clé).
+21. **Les sessions sont de simples jetons au porteur**, sans lien avec le navigateur ; huit heures par défaut.
 

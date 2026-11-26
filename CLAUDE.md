@@ -33,6 +33,8 @@ Au 26/11/2026 :
 - **Lot 1 terminé**, commité sur `main` (envoi sur `origin` à faire par l'utilisateur) : objets et contrôle de leur forme (`custody-protocol`, paquet `objects`), règles (`custody-rules` : `ConfigChain`, `ConfigRules`, `TransactionRules`), vecteurs de règles construits par `tools/vectorgen/`.
 - **Lot 2 terminé**, commité sur `main` (envoi sur `origin` à faire par l'utilisateur) : HSM simulé complet (`hsm-simulator` : `KeyVault`, `EncryptedKeyStore`, `Journal`, `AccessTokenFilter`, `KeysController`), interface dans `docs/API.md`. Il ne démarre qu'avec `HSM_ACCESS_TOKEN` et `HSM_MASTER_KEY`.
 - **Lot 3 terminé** : passerelle de signature (`signing-gateway` : `ExecutionService`, `ConfigStore`, `AccessFilter`, `GatewayController`), module `service-support`, PostgreSQL embarqué. Essai Sepolia non fait (il faut un point d'accès et de l'ETH de test).
+- **Lot 4 terminé** : serveur de workflows (`workflow-server` : `Onboarding`, `Sessions`, `Drafts`, `Transactions`, `ApiController`). Le parcours complet se joue par l'API (`tools/tests/test_workflow_server.py`).
+- Lots 3 et 4 commités sur `main`, un commit chacun (envoi sur `origin` à faire par l'utilisateur). Le lot 5 (wallet) démarre sur demande explicite.
 
 Depuis cette session, l'accès SSH à GitHub ne fonctionne pas : l'utilisateur envoie lui-même.
 
@@ -59,4 +61,5 @@ Vérification complète : `(cd backend && ./mvnw verify)`, `(cd frontend && ng t
 - L'enveloppe, le JSON strict et le fichier de clé ont trois implémentations (Java, TypeScript, Python) qui doivent passer les mêmes vecteurs. La forme des objets et les règles ne sont codées qu'en Java ; leurs vecteurs sont construits par l'outillage Python, qui ne doit contenir aucune règle.
 - Les producteurs de vecteurs sont déterministes : après tout changement, `python tools/gen_vectors.py`, puis les trois suites.
 - Arrêter un processus lancé pour un essai par son numéro, jamais par un motif de nom (`pkill -f`).
+- Les schémas Mermaid se vérifient par un rendu avant d'être tenus pour bons : un point-virgule dans un message de séquence suffit à les casser.
 - Aucun secret n'a de valeur par défaut dans le code ni dans les fichiers de réglages : un service qui en manque ne démarre pas. Les secrets des tests sont dans les sources de test et marqués comme publics.

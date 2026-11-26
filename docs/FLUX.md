@@ -1,6 +1,6 @@
 # Workflows, flux et échanges
 
-État au lot 3 (26/11/2026). Ce document décrit qui parle à qui, dans quel ordre et avec quels objets. Le format de ces objets est dans `PROTOCOL.md` ; les composants sont décrits dans `ARCHITECTURE.md`.
+État au lot 4 (26/11/2026). Ce document décrit qui parle à qui, dans quel ordre et avec quels objets. Le format de ces objets est dans `PROTOCOL.md` ; les composants sont décrits dans `ARCHITECTURE.md`.
 
 Chaque flux porte son état :
 
@@ -13,9 +13,9 @@ Chaque flux porte son état :
 | 1. Signer un objet dans le navigateur | Prouvé au lot 0 (bibliothèque partagée) ; écrans au lot 5 |
 | 2. Vérifier un objet signé | Prouvé au lot 0 dans les trois langages |
 | 3. Signer et diffuser une transaction Ethereum | Prouvé aux lots 0, 2 et 3 : nœud, HSM simulé et passerelle réels |
-| 4. Publier une version de configuration | Règles codées au lot 1 ; échanges prévus (lots 3, 4, 6) |
-| 5. Enrôler une personne, se connecter | Prévu (lots 4, 5) |
-| 6. Transaction de bout en bout | Règles codées au lot 1 ; échanges prévus (lots 2 à 5) |
+| 4. Publier une version de configuration | Prouvé au lot 4, par l'API ; écrans au lot 6 |
+| 5. Initialiser, enrôler une personne, se connecter | Prouvé au lot 4, par l'API ; écrans aux lots 5 et 6 |
+| 6. Transaction de bout en bout | Prouvé au lot 4, par l'API, sur les quatre services réels ; écrans au lot 5 |
 | 7. Contrôles de la passerelle | Prouvé au lot 3 |
 | 8. Preuves croisées du lot 0 | Prouvé au lot 0 |
 | 9. Les règles, événement par événement | Prouvé au lot 1 |
@@ -149,7 +149,7 @@ Création d'une clé : le coffre tire la clé, l'écrit chiffrée dans le magasi
 
 ## 4. Publier une version de configuration
 
-*Règles codées au lot 1 (`ConfigChain`, `ConfigRules`) ; échanges prévus (lots 3, 4, 6).*
+*Prouvé au lot 4 par l'API (`Drafts`, `ConfigStore` ; `tools/tests/test_workflow_server.py`). Les écrans du concepteur viennent au lot 6 : dans les schémas, « Concepteur » est encore joué par l'outillage.*
 
 ```mermaid
 sequenceDiagram
@@ -181,39 +181,92 @@ sequenceDiagram
 - Une seule approbation non valable fait refuser la publication ; l'auteur ne compte dans le quorum que s'il approuve lui aussi.
 - Le wallet et le concepteur lisent la version courante auprès de la passerelle : le serveur de workflows ne peut pas les figer sur une ancienne version.
 
-## 5. Enrôler une personne, se connecter
+## 5. Initialiser, enrôler une personne, se connecter
 
-*Prévu (lots 4, 5). Le format de la demande d'enrôlement est provisoire.*
+*Prouvé au lot 4 par l'API (`Onboarding`, `Sessions`). Les écrans viennent aux lots 5 et 6.*
+
+### Initialisation
+
+Au départ il n'y a rien : ni configuration, ni personne qui puisse se connecter. Deux secrets d'exploitation amorcent le système, et ne servent plus ensuite : le **code d'initialisation** du serveur de workflows, et l'**ancre** de la passerelle.
 
 ```mermaid
 sequenceDiagram
-    actor U as Utilisateur
+    actor A as Premier administrateur
+    actor B as Autres administrateurs
+    actor O as Exploitant
+    participant D as Concepteur
+    participant WS as Serveur de workflows
+    participant GW as Passerelle
+
+    B->>WS: demande d'enrôlement (clé publique, code d'initialisation)
+    A->>D: code d'initialisation
+    D->>WS: lit les demandes d'enrôlement
+    A->>D: compose la version initiale (administrateurs, quorum)
+    D->>D: version 0 signée par A
+    D->>WS: proposition de la version initiale
+    WS->>GW: version 0
+    GW-->>WS: refus : ce n'est pas l'ancre (aucune ancre, ou une autre)
+    WS-->>D: état « proposée », empreinte à inscrire
+    A->>O: empreinte de la version 0, par un autre canal
+    O->>GW: inscrit l'ancre dans les réglages, redémarre
+    D->>WS: même proposition
+    WS->>GW: version 0
+    GW-->>WS: acceptée
+    WS-->>D: état « initialisé »
+```
+
+- L'empreinte de la version initiale passe de l'administrateur à l'exploitant par un canal que le serveur de workflows ne contrôle pas : c'est ce qui fait de l'ancre une ancre.
+- Le serveur n'est initialisé que lorsque la passerelle a accepté la version : tant que ce n'est pas le cas, personne ne peut se connecter.
+- En local, l'outillage connaît la version initiale avant de lancer la passerelle : il lui donne l'ancre tout de suite, et la première proposition est acceptée.
+
+### Enrôlement
+
+```mermaid
+sequenceDiagram
+    actor A as Administrateur
+    actor U as Personne à enrôler
     participant W as Wallet
     participant WS as Serveur de workflows
-    actor A as Administrateurs
 
-    Note over U,W: Première connexion
+    A->>WS: invitation pour « bruno »
+    WS-->>A: code d'invitation
+    A->>U: code, par un autre canal
     U->>W: choisit un mot de passe
     W->>W: crée la clé, la chiffre, la range dans le navigateur
     W->>U: fichier de clé à conserver (export obligatoire)
-    W->>WS: demande d'enrôlement signée par la nouvelle clé
-    A->>WS: inscrivent la clé publique dans une nouvelle version (flux 4)
-
-    Note over U,W: Connexions suivantes
-    W->>WS: demande un défi
-    WS-->>W: défi aléatoire
-    U->>W: mot de passe
-    W->>W: signe la réponse (custody.login)
-    W->>WS: réponse signée
-    WS->>WS: vérifie avec la clé inscrite dans la version courante
-    WS-->>W: session ouverte
+    W->>WS: demande d'enrôlement signée par la nouvelle clé, avec le code
+    WS->>WS: la clé présentée a bien signé
+    WS->>WS: le code est valable, pour cette personne, une seule fois
+    A->>WS: lit la demande, vérifie l'identifiant de la clé avec la personne
+    A->>WS: inscrit la clé dans une nouvelle version (flux 4)
 ```
 
-Une demande d'enrôlement n'inscrit rien : seule une version de configuration approuvée inscrit une clé. La réponse de connexion est un objet d'un type distinct, qui ne peut pas passer pour une validation.
+Une demande d'enrôlement n'inscrit rien : seule une version de configuration approuvée inscrit une clé.
+
+### Connexion
+
+```mermaid
+sequenceDiagram
+    actor U as Personne
+    participant W as Wallet ou concepteur
+    participant WS as Serveur de workflows
+
+    W->>WS: demande un défi
+    WS-->>W: défi aléatoire, adresse du serveur (aud), expiration
+    U->>W: mot de passe
+    W->>W: signe la réponse (custody.login : défi, aud)
+    W->>WS: réponse signée
+    WS->>WS: signature vérifiée avec les clés de la version courante
+    WS->>WS: aud est le sien
+    WS->>WS: le défi existe, n'a pas servi, n'est pas expiré
+    WS-->>W: jeton de session, rôle
+```
+
+Aucun mot de passe ne voyage : il ne sert qu'à déverrouiller la clé, dans le navigateur. La réponse de connexion est un objet d'un type distinct, qui ne peut pas passer pour une validation ; un défi ne sert qu'une fois. La session ne donne aucune autorité : elle dit qui parle, et le serveur exige que chaque objet présenté soit signé par la personne connectée.
 
 ## 6. Transaction de bout en bout
 
-*Règles codées au lot 1 (`TransactionRules`) ; échanges prévus (lots 2 à 5).* Exemple avec le workflow de démonstration : bruno crée (groupe A), chloé valide (groupe B, quorum 1), david et emma valident (groupe C, quorum 2), fanny envoie.
+*Prouvé au lot 4 par l'API, sur les quatre services réels (`Transactions`, `ExecutionService` ; `tools/tests/test_workflow_server.py`). Les écrans du wallet viennent au lot 5 : dans les schémas, « Wallet » est encore joué par l'outillage.* Exemple avec le workflow de démonstration : bruno crée (groupe A), chloé valide (groupe B, quorum 1), david et emma valident (groupe C, quorum 2), fanny envoie.
 
 ```mermaid
 sequenceDiagram
@@ -478,6 +531,8 @@ flowchart LR
 | Le créateur annule | `openIntent`, puis `admitCancellation` | Le contexte, l'annulation | L'annulation admise |
 | On veut savoir où en est une transaction | `progress` | Le contexte, les validations admises, l'instant | L'état et l'étape en cours |
 | Un ordre d'envoi arrive à la passerelle | `verifyDossier` | La chaîne, le dossier complet, l'instant | Ce qu'il faut pour construire la transaction |
+
+Depuis le lot 4, le serveur de workflows fait ces appels dans `Transactions` (une méthode par événement) et `Drafts` (`checkNext` au gel d'un brouillon, `checkApproval` à chaque approbation) ; la passerelle fait les siens dans `ConfigStore` et `ExecutionService`.
 
 Le serveur de workflows applique donc les mêmes règles que la passerelle, avec le même code : il refuse tôt ce que la passerelle refuserait de toute façon, mais c'est le jugement de la passerelle qui fait foi.
 
