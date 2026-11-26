@@ -1,6 +1,6 @@
 # Workflows, flux et échanges
 
-État au lot 4 (26/11/2026). Ce document décrit qui parle à qui, dans quel ordre et avec quels objets. Le format de ces objets est dans `PROTOCOL.md` ; les composants sont décrits dans `ARCHITECTURE.md`.
+État aux lots 5 et 6 (26/11/2026). Ce document décrit qui parle à qui, dans quel ordre et avec quels objets. Le format de ces objets est dans `PROTOCOL.md` ; les composants sont décrits dans `ARCHITECTURE.md`.
 
 Chaque flux porte son état :
 
@@ -10,15 +10,16 @@ Chaque flux porte son état :
 
 | Flux | État |
 |---|---|
-| 1. Signer un objet dans le navigateur | Prouvé au lot 0 (bibliothèque partagée) ; écrans au lot 5 |
+| 1. Signer un objet dans le navigateur | Prouvé au lot 0 (bibliothèque partagée) et au lot 5 (à l'écran, `SignPanel`) |
 | 2. Vérifier un objet signé | Prouvé au lot 0 dans les trois langages |
 | 3. Signer et diffuser une transaction Ethereum | Prouvé aux lots 0, 2 et 3 : nœud, HSM simulé et passerelle réels |
-| 4. Publier une version de configuration | Prouvé au lot 4, par l'API ; écrans au lot 6 |
-| 5. Initialiser, enrôler une personne, se connecter | Prouvé au lot 4, par l'API ; écrans aux lots 5 et 6 |
-| 6. Transaction de bout en bout | Prouvé au lot 4, par l'API, sur les quatre services réels ; écrans au lot 5 |
+| 4. Publier une version de configuration | Prouvé au lot 4 par l'API, au lot 6 à l'écran |
+| 5. Initialiser, enrôler une personne, se connecter | Prouvé au lot 4 par l'API, aux lots 5 et 6 à l'écran |
+| 6. Transaction de bout en bout | Prouvé au lot 4 par l'API, au lot 5 à l'écran, sur les quatre services réels |
 | 7. Contrôles de la passerelle | Prouvé au lot 3 |
 | 8. Preuves croisées du lot 0 | Prouvé au lot 0 |
 | 9. Les règles, événement par événement | Prouvé au lot 1 |
+| 10. Du côté des écrans | Prouvé aux lots 5 et 6, dans Chromium |
 
 ## 1. Signer un objet dans le navigateur
 
@@ -52,7 +53,7 @@ Trois points à retenir :
 - le mot de passe est demandé à chaque signature ;
 - l'enveloppe produite part telle quelle vers le serveur, qui la stocke telle quelle.
 
-Code : `signEnvelope`, `openKeyFile`, `WebCryptoSigner` dans `frontend/projects/shared/src/lib/crypto`.
+Code : `signEnvelope`, `openKeyFile`, `WebCryptoSigner` dans `frontend/projects/shared/src/lib/crypto` ; à l'écran, `SignPanel` (`ui/sign-panel.ts`) et `IdentityService.sign` (`session/identity.service.ts`). Le fichier de clé chiffré est lu dans IndexedDB à chaque signature ; un mot de passe faux ne signe rien (`KEYFILE_DECRYPT`).
 
 ## 2. Vérifier un objet signé
 
@@ -149,7 +150,7 @@ Création d'une clé : le coffre tire la clé, l'écrit chiffrée dans le magasi
 
 ## 4. Publier une version de configuration
 
-*Prouvé au lot 4 par l'API (`Drafts`, `ConfigStore` ; `tools/tests/test_workflow_server.py`). Les écrans du concepteur viennent au lot 6 : dans les schémas, « Concepteur » est encore joué par l'outillage.*
+*Prouvé au lot 4 par l'API (`Drafts`, `ConfigStore` ; `tools/tests/test_workflow_server.py`) et au lot 6 à l'écran (`tools/tests/test_designer.py`). Ce que le concepteur contrôle lui-même avant de faire signer est en section 10.*
 
 ```mermaid
 sequenceDiagram
@@ -183,7 +184,7 @@ sequenceDiagram
 
 ## 5. Initialiser, enrôler une personne, se connecter
 
-*Prouvé au lot 4 par l'API (`Onboarding`, `Sessions`). Les écrans viennent aux lots 5 et 6.*
+*Prouvé au lot 4 par l'API (`Onboarding`, `Sessions`), et à l'écran aux lots 5 (première connexion, connexion) et 6 (initialisation, invitations).*
 
 ### Initialisation
 
@@ -217,7 +218,8 @@ sequenceDiagram
 
 - L'empreinte de la version initiale passe de l'administrateur à l'exploitant par un canal que le serveur de workflows ne contrôle pas : c'est ce qui fait de l'ancre une ancre.
 - Le serveur n'est initialisé que lorsque la passerelle a accepté la version : tant que ce n'est pas le cas, personne ne peut se connecter.
-- En local, l'outillage connaît la version initiale avant de lancer la passerelle : il lui donne l'ancre tout de suite, et la première proposition est acceptée.
+- Le jeu de démonstration (`tools/proof/demo.py`) connaît la version initiale avant de lancer la passerelle : il lui donne l'ancre tout de suite, et la première proposition est acceptée. Le test du concepteur, lui, joue l'ordre réel : la passerelle n'est lancée qu'une fois l'empreinte lue à l'écran.
+- À l'écran, la version signée et le code d'initialisation sont gardés le temps de l'onglet (`sessionStorage`) pour pouvoir « proposer de nouveau » sans resigner ; ils en sont retirés dès que le système est initialisé.
 
 ### Enrôlement
 
@@ -243,6 +245,8 @@ sequenceDiagram
 
 Une demande d'enrôlement n'inscrit rien : seule une version de configuration approuvée inscrit une clé.
 
+L'identifiant de clé que l'administrateur compare avec la personne est calculé par son navigateur, à partir de la demande signée elle-même (section 10).
+
 ### Connexion
 
 ```mermaid
@@ -266,7 +270,7 @@ Aucun mot de passe ne voyage : il ne sert qu'à déverrouiller la clé, dans le 
 
 ## 6. Transaction de bout en bout
 
-*Prouvé au lot 4 par l'API, sur les quatre services réels (`Transactions`, `ExecutionService` ; `tools/tests/test_workflow_server.py`). Les écrans du wallet viennent au lot 5 : dans les schémas, « Wallet » est encore joué par l'outillage.* Exemple avec le workflow de démonstration : bruno crée (groupe A), chloé valide (groupe B, quorum 1), david et emma valident (groupe C, quorum 2), fanny envoie.
+*Prouvé au lot 4 par l'API, sur les quatre services réels (`Transactions`, `ExecutionService` ; `tools/tests/test_workflow_server.py`), et au lot 5 à l'écran, depuis cinq navigateurs isolés (`tools/tests/test_wallet.py`).* Exemple avec le workflow de démonstration : bruno crée (groupe A), chloé valide (groupe B, quorum 1), david et emma valident (groupe C, quorum 2), fanny envoie.
 
 ```mermaid
 sequenceDiagram
@@ -537,3 +541,98 @@ Depuis le lot 4, le serveur de workflows fait ces appels dans `Transactions` (un
 Le serveur de workflows applique donc les mêmes règles que la passerelle, avec le même code : il refuse tôt ce que la passerelle refuserait de toute façon, mais c'est le jugement de la passerelle qui fait foi.
 
 Chaque appel est joué par les vecteurs de `protocol/vectors/config-chains.json` et `transactions.json` (`ConfigChainVectorsTest`, `TransactionVectorsTest`).
+
+## 10. Du côté des écrans
+
+*Prouvé aux lots 5 et 6 dans Chromium (`tools/tests/test_wallet.py`, `tools/tests/test_designer.py`).*
+
+Les flux 4 à 6 disent ce qui s'échange. Cette section dit ce que font les deux applications autour de ces échanges : ce qu'elles lisent, auprès de qui, et ce qu'elles contrôlent avant d'afficher ou de faire signer.
+
+### Au lancement
+
+```mermaid
+flowchart TB
+    A["Chargement de la page"] --> B["Lit config.json : adresses du serveur de workflows et de la passerelle"]
+    B --> C["Lit l'identité rangée dans IndexedDB"]
+    C --> D{"Une clé est rangée ?"}
+    D -- non --> E["Première connexion"]
+    D -- oui --> F{"Une session est ouverte dans cet onglet ?"}
+    F -- non --> G["Connexion"]
+    F -- oui --> H["Pages de l'application"]
+    B --> I["Lit la version courante auprès de la passerelle, puis toutes les cinq secondes"]
+```
+
+- Les adresses ne sont pas dans le code : la même construction sert en local, en test et au déploiement.
+- Le concepteur ajoute une garde : tant que le serveur de workflows n'est pas initialisé, toute page renvoie à « Initialisation ».
+- La session vit dans l'onglet (`sessionStorage`). Un refus `401` du serveur l'efface, et l'application revient à la connexion.
+- Chaque application n'ouvre qu'à son rôle : le wallet aux utilisateurs, le concepteur aux administrateurs. Ce n'est qu'un aiguillage : c'est le serveur, puis la passerelle, qui refusent ce qu'un rôle ne permet pas.
+
+### Valider une transaction dans le wallet
+
+```mermaid
+sequenceDiagram
+    actor V as Valideur
+    participant W as Wallet
+    participant WS as Serveur de workflows
+    participant GW as Passerelle
+
+    V->>W: ouvre une tâche
+    W->>WS: lit la transaction (intention, validations, résumé)
+    W->>W: l'empreinte de l'intention reçue est celle de l'adresse de la page
+    W->>GW: lit la version de configuration que cite l'intention
+    W->>W: vérifie chaque signature avec les clés de cette version
+    W->>V: affiche l'intention et le tableau des signatures
+    V->>W: valide ou rejette
+    W->>V: « Ce que vous allez signer » : résumé et texte exact
+    V->>W: mot de passe
+    W->>W: signe la validation (flux 1)
+    W->>WS: validation signée
+    WS-->>W: nouvel état
+```
+
+- Le compte, le destinataire et le montant affichés sont lus **dans l'intention signée**, pas dans le résumé que rend le serveur. Le résumé ne sert qu'à dire où en est la transaction.
+- Si l'intention reçue n'a pas l'empreinte demandée, la page n'affiche qu'un refus. Si sa signature ne se vérifie pas, aucune action n'est proposée.
+- Une validation ne cite (`prev`) que des validations vérifiées ici et qui portent sur cette transaction.
+- Envoyer et annuler suivent le même chemin, avec un ordre d'envoi ou une annulation.
+- La page se relit toutes les deux secondes, sauf pendant qu'une signature est proposée : rien ne bouge à l'écran pendant qu'on relit ce qu'on va signer.
+
+### Créer une transaction
+
+Le wallet ne propose que les comptes actifs dont la personne est initiatrice, d'après la version courante. L'intention cite l'empreinte de cette version, calculée par le navigateur sur ce que la passerelle a rendu. Le montant est saisi en ETH et signé en wei, en entiers ; la durée de validité est bornée par celle de la configuration. Adresse ou montant mal formés sont refusés avant toute signature.
+
+### Composer, figer, approuver dans le concepteur
+
+```mermaid
+stateDiagram-v2
+    [*] --> Redaction: nouveau brouillon, copie de la version courante
+    Redaction --> Redaction: modifier, enregistrer
+    Redaction --> Fige: figer (l'auteur signe la version complète)
+    Fige --> Fige: approuver (un administrateur signe l'empreinte)
+    Fige --> Publie: quorum atteint et passerelle d'accord
+    Fige --> Obsolete: une autre version a été publiée
+    Publie --> [*]
+    Obsolete --> [*]
+
+    Redaction: En cours de rédaction
+    Fige: Figé, en attente d'approbation
+    Publie: Publié
+    Obsolete: Obsolète
+```
+
+- **En rédaction**, le brouillon est un document de travail non signé, gardé par le serveur : personnes, groupes, réseaux, comptes, workflows. Créer un compte demande au serveur une clé neuve dans le HSM (`POST /api/config/keys`) et inscrit l'adresse rendue.
+- **Figer** compose la version complète : numéro d'ordre et empreinte de la version précédente sont pris à la passerelle à cet instant, pas au brouillon. L'auteur relit et signe. Le serveur applique les règles de `custody-rules` avant d'accepter : une version qu'elles refusent reste en rédaction, et l'écran affiche le code du refus.
+- **Approuver** : l'écran relit la version signée, lit auprès de la passerelle la version qu'elle suit, vérifie la signature de l'auteur avec les clés de celle-ci (il doit en être administrateur), et affiche **ce qui change** de l'une à l'autre : personne ajoutée ou retirée, clé remplacée (avec l'identifiant de la nouvelle clé), quorum, groupe, compte, étapes d'un workflow. Il fait signer l'empreinte **calculée par le navigateur** sur cette version — pas celle qu'annonce le serveur. Sans signature vérifiée, le bouton n'existe pas.
+- Les demandes d'enrôlement sont relues de la même façon : chacune doit être signée par la clé qu'elle présente, et l'identifiant de clé affiché est calculé sur place. Une demande qui ne se vérifie pas n'est pas proposée.
+- La page d'un brouillon figé se relit toutes les deux secondes : chaque administrateur voit arriver les approbations des autres, puis la publication.
+
+### Ce qui est relu, et auprès de qui
+
+| Ce que l'écran affiche | Vient de | Contrôle fait par le navigateur |
+|---|---|---|
+| Version courante, chaîne des versions | Passerelle | L'empreinte de chaque version est recalculée |
+| Intention, validations, ordre d'envoi, annulation | Serveur de workflows | Signature, contre les clés de la version citée ; empreinte ; rattachement à la transaction |
+| Version figée d'un brouillon | Serveur de workflows | Signature de l'auteur, administrateur de la version qu'elle suit ; empreinte ; différences avec cette version, lue auprès de la passerelle |
+| Demandes d'enrôlement | Serveur de workflows | Signature par la clé présentée ; identifiant de clé recalculé |
+| Listes (tâches, historique, brouillons), états, journal | Serveur de workflows | Aucun : ce sont des aides à la navigation, sur lesquelles rien ne se signe |
+
+La passerelle est le composant de confiance (`SECURITY.md`, section 2) : ce qu'elle rend n'est contrôlé que pour sa cohérence.

@@ -1,6 +1,6 @@
 # Architecture du code
 
-État au lot 4 (26/11/2026). Ce document dit où se trouve chaque chose dans le dépôt, comment les modules dépendent les uns des autres et quelles conventions suit le code. Les composants vus de l'extérieur sont dans `ARCHITECTURE.md`.
+État aux lots 5 et 6 (26/11/2026). Ce document dit où se trouve chaque chose dans le dépôt, comment les modules dépendent les uns des autres et quelles conventions suit le code. Les composants vus de l'extérieur sont dans `ARCHITECTURE.md`.
 
 ## 1. Arborescence
 
@@ -16,7 +16,7 @@ flowWallet/
     vectors/              vecteurs de test communs aux trois langages
   backend/                Java : un projet Maven à huit modules, avec wrapper
   frontend/               TypeScript : un espace de travail Angular à trois projets
-  tools/                  Python : implémentation indépendante, vecteurs, tests croisés
+  tools/                  Python : implémentation indépendante, vecteurs, jeu de démonstration, tests par l'API et dans le navigateur
   var/                    données locales ; hors git
   documents/              documents de cadrage ; hors git
 ```
@@ -221,19 +221,66 @@ Les applications importent la bibliothèque par son nom (`import { … } from 's
 | `crypto/browser-support.ts` | Contrôle du navigateur |
 | `crypto/errors.ts` | `ProtocolError` et ses codes |
 | `crypto/vectors.spec.ts` | Vecteurs communs rejoués sous Node |
-| `protocol/objects.ts` | Types des contenus signés ; `newObjectId`, `encodeContent` |
+| `crypto/key-vault.ts` | Rangement de l'identité dans IndexedDB : `loadIdentity`, `storeIdentity`, `clearIdentity` |
+| `protocol/objects.ts` | Types des contenus signés ; `newObjectId`, `encodeContent`, `nowSeconds` |
+| `protocol/amounts.ts` | `ethToWei`, `weiToEth` (entiers seulement), dates, abréviation d'une empreinte |
+| `protocol/verify.ts` | `checkSigned` : un objet reçu du serveur, vérifié contre une version de configuration ; `readEnrolment` : une demande d'enrôlement relue |
+| `api/app-config.ts` | `AppConfig`, jeton `APP_CONFIG`, `loadAppConfig` (lit `config.json`) |
+| `api/api-client.ts` | `ApiClient` : une méthode par appel du serveur de workflows ; `ApiError` ; `SessionStore` ; types des réponses |
+| `api/gateway-reader.ts` | `GatewayReader` : version courante et chaîne, lues auprès de la passerelle, empreintes recalculées |
+| `api/config.service.ts` | `ConfigService` : la version courante, en signal |
+| `session/identity.service.ts` | `IdentityService` : identité rangée, session, `sign`, `login`, `logout`, `adopt`, `forget` |
+| `session/guards.ts` | Gardes `requireKey`, `requireSession` |
+| `ui/sign-panel.ts` | `fw-sign-panel` : « Ce que vous allez signer » |
+| `ui/key-setup.ts` | `fw-key-setup` : créer ou importer sa clé, export obligatoire, demande d'enrôlement |
+| `ui/login-form.ts`, `ui/my-key.ts` | `fw-login-form`, `fw-my-key` |
 | `ui/browser-support-panel.ts` | Composant `fw-browser-support` |
+| `ui/messages.ts` | Libellés français des états et des codes de refus |
+| `protocol/*.spec.ts`, `ui/messages.spec.ts` | Tests unitaires : montants, vérification des objets reçus, libellés |
+| `../styles/base.css` | Feuille de style commune, déclarée dans `angular.json` pour les deux applications |
 
 Le dossier `crypto` ne dépend pas d'Angular : c'est ce qui permet de l'empaqueter seul dans la page de preuve.
+
+Dépendances internes, dans un seul sens : `ui` → `session` → `api` → `protocol` → `crypto`.
+
+Trois conventions des écrans :
+
+- **Signer passe par `fw-sign-panel`.** Une page compose un contenu, le donne au panneau avec un résumé, et reçoit l'enveloppe signée. Aucune page n'appelle `signEnvelope` elle-même.
+- **Un code sans libellé s'affiche tel quel** (`describeError`) : mieux vaut un code exact qu'un message vague. Un libellé est toujours suivi de son code.
+- **Sélecteurs stables.** Les champs portent un `name`, les valeurs que lisent les tests un `data-testid`. Sur un champ lié par `ngModel` hors d'un formulaire, un nom calculé s'écrit `[attr.name]` : `[name]` y désigne l'entrée de la directive, pas l'attribut.
 
 ### 3.2 Applications — `projects/wallet/src/app`, `projects/designer/src/app`
 
 | Fichier | Rôle |
 |---|---|
-| `app.ts`, `app.html`, `app.css` | Cadre : bandeau et zone des pages |
+| `../main.ts` | Lit `config.json`, puis lance l'application avec `APP_CONFIG` |
+| `../../public/config.json` | Adresses des serveurs en local ; remplacé au déploiement et dans les tests |
+| `app.ts`, `app.html` | Cadre : bandeau, navigation, personne connectée, rappel de la version courante |
 | `app.config.ts` | Fournisseurs : routeur, langue française |
-| `app.routes.ts` | Pages |
-| `home/home.ts` | Page d'accueil du socle |
+| `app.routes.ts` | Pages et gardes |
+| `pages/first-connection.ts`, `login.ts`, `my-key.ts` | Les trois pages communes, posées sur les composants de `shared` |
+
+Pages du wallet (`projects/wallet/src/app/pages`) :
+
+| Fichier | Rôle |
+|---|---|
+| `tasks.ts` | Mes tâches |
+| `new-transaction.ts` | Composer et signer une intention |
+| `transaction.ts` | Détail, signatures revérifiées, valider, rejeter, envoyer, annuler |
+| `history.ts` | Historique |
+
+Pages du concepteur (`projects/designer/src/app/pages`) :
+
+| Fichier | Rôle |
+|---|---|
+| `bootstrap.ts` | Initialisation : version initiale, ancre |
+| `home.ts` | Accueil : à approuver, brouillons, invitations, demandes d'enrôlement |
+| `draft.ts`, `draft.html` | Un brouillon : rédaction (dont l'éditeur d'étapes), figer, approuver |
+| `draft-model.ts` | Document de travail d'un brouillon ; un workflow écrit sur une ligne ; `describeChanges` : ce qu'une version change par rapport à celle qu'elle suit |
+| `versions.ts` | Chaîne des versions |
+| `journal.ts` | Journal du serveur de workflows |
+
+Les pages sont des composants autonomes à signaux, sans zone. Une page qui suit un état qui change par l'action des autres (tâches, transaction, brouillon figé) se relit toutes les deux secondes et arrête son minuteur à sa destruction.
 
 ### 3.3 Page de preuve — `frontend/proof-harness`
 
@@ -265,6 +312,8 @@ Elle ne fait partie d'aucune application et n'est servie que par les tests (`too
 | `proof/hsm.py` | Construit le HSM simulé, le lance comme un vrai processus sur un port libre, l'appelle |
 | `proof/stack.py` | Lance nœud anvil, HSM simulé, passerelle et serveur de workflows comme de vrais processus ; relais JSON-RPC qui peut retenir la diffusion |
 | `proof/scenario.py` | Le scénario de démonstration, construit et signé à l'instant courant |
+| `proof/demo.py` | Jeu de démonstration : met une pile en service par l'API (enrôlements, initialisation, configuration publiée), écrit les fichiers de clé des personnages |
+| `proof/webapps.py` | Construit les deux applications et sert chacune sur sa propre origine, avec son `config.json` |
 | `tests/conftest.py` | Fixtures : vecteurs, outil Java, Chromium |
 | `tests/test_vectors_python.py` | Vecteurs communs rejoués en Python |
 | `tests/test_proof_browser.py` | Vecteurs communs rejoués dans Chromium |
@@ -272,6 +321,9 @@ Elle ne fait partie d'aucune application et n'est servie que par les tests (`too
 | `tests/test_hsm_simulator.py` | Le HSM simulé de l'extérieur : signature vérifiée par eth-account, refus sans jeton, redémarrage, refus de démarrer |
 | `tests/test_gateway.py` | La passerelle de l'extérieur : transfert sur le nœud local, arrêt brutal puis reprise, envois simultanés |
 | `tests/test_workflow_server.py` | Le parcours complet par l'API, sur les quatre services réels : initialisation, enrôlement, publication, transaction jusqu'au transfert ; rejet, annulation, expiration, rôles |
+| `tests/browser_support.py` | Pour les tests dans le navigateur : la pile et les applications, une personne par contexte de navigateur isolé, les gestes du wallet |
+| `tests/test_wallet.py` | Le wallet dans Chromium, sur le jeu de démonstration : cinq navigateurs isolés jusqu'au transfert ; rejet, annulation, expiration ; clé ; serveur malhonnête |
+| `tests/test_designer.py` | Le concepteur dans Chromium, sept personnes, en partant d'une pile vide : initialisation et ancre, invitations, éditeur d'étapes, approbation, application dans le wallet ; nouvelle version ; refus ; serveur malhonnête |
 | `tests/test_schemas.py` | Schémas JSON contre les vecteurs ; accord entre les schémas et le lecteur d'objets Java |
 | `tests/test_vectors_reproducible.py` | Les fichiers de vecteurs sont ceux que les producteurs écrivent |
 | `requirements.txt`, `pytest.ini` | Dépendances et réglages de pytest |
@@ -301,12 +353,14 @@ Ce qui n'est codé **qu'une fois**, en Java : la forme des objets (`ObjectReader
 | Où | Commande | Ce qui tourne |
 |---|---|---|
 | `backend/` | `./mvnw verify` | Vecteurs du protocole et des règles, HSM simulé, passerelle (base embarquée, nœud anvil, HSM de test), serveur de workflows (base embarquée, passerelle de test), règle de cloisonnement |
-| `frontend/` | `ng test --watch=false` | Vecteurs sous Node, composants des deux applications |
-| racine | `pytest tools` | Vecteurs en Python et dans Chromium, schémas, preuves croisées, fichiers de vecteurs à jour ; puis les services lancés comme de vrais processus : HSM simulé, passerelle, parcours complet par le serveur de workflows |
+| `frontend/` | `ng test --watch=false` | Vecteurs sous Node, montants, vérification des objets reçus, libellés, document de travail, cadre des deux applications |
+| racine | `pytest tools` | Vecteurs en Python et dans Chromium, schémas, preuves croisées, fichiers de vecteurs à jour ; puis les services lancés comme de vrais processus : HSM simulé, passerelle, parcours complet par le serveur de workflows ; enfin les deux applications dans Chromium, une personne par navigateur isolé |
 
-`pytest tools` compile lui-même l'outil Java, la page de preuve et les jars des trois serveurs : il n'a pas besoin d'une construction préalable, seulement de `source ./env.sh`.
+`pytest tools` compile lui-même l'outil Java, la page de preuve, les jars des trois serveurs et les deux applications (`ng build`) : il n'a pas besoin d'une construction préalable, seulement de `source ./env.sh`.
 
 Un test qui a besoin d'un outil absent (anvil, Chromium) **échoue** avec un message qui dit quoi faire ; il n'est pas sauté en silence.
+
+Les tests dans le navigateur n'ont aucun crochet dans les applications : ils cliquent, saisissent et lisent l'écran. Pour jouer un serveur de workflows malhonnête, ils réécrivent ses réponses à l'entrée du navigateur (`page.route`) ; le code des applications n'en sait rien. Les tests de `test_designer.py` se suivent : chacun part de l'état laissé par le précédent, comme les étapes d'une mise en service.
 
 ## 7. Conventions
 

@@ -1,6 +1,6 @@
 # Sécurité — modèle de menace
 
-Écrite au lot 0, mise à jour aux lots 1 à 4 (26/11/2026). Elle est complétée à chaque lot : un contrôle n'y est déclaré « en place » que lorsqu'un test le prouve.
+Écrite au lot 0, mise à jour aux lots 1 à 6 (26/11/2026). Elle est complétée à chaque lot : un contrôle n'y est déclaré « en place » que lorsqu'un test le prouve.
 
 ## 1. Ce que l'on protège
 
@@ -41,7 +41,7 @@
 | Appeler le HSM directement | Aucune dépendance ni jeton menant au HSM ; la construction l'interdit ; le HSM refuse tout appel sans jeton | En place (lots 0 et 2) : `HSM_UNAUTHORIZED`. Le jeton n'est remis qu'à la passerelle (lot 3) |
 | Publier une configuration de son cru | Chaîne depuis l'ancre, approbations du quorum des administrateurs de la version précédente | Règles en place (lot 1) : `CFG_*`. Ancre inscrite dans la passerelle : lot 3 |
 | Publier une configuration piégée (un administrateur dans un groupe, une clé pour deux personnes, un workflow qu'une seule personne peut dérouler) | Règles de publication | En place (lot 1) : `CFG_ADMIN_IN_GROUP`, `CFG_KEY_SHARED`, `CFG_WORKFLOW_UNSATISFIABLE` |
-| Figer les applications sur une ancienne configuration | Les applications lisent la version courante auprès de la passerelle | Lecture publique en place (lot 3) ; usage par les applications aux lots 5 et 6 |
+| Figer les applications sur une ancienne configuration | Les applications lisent la version courante auprès de la passerelle, en recalculent l'empreinte, et l'affichent en permanence | En place (lots 3, 5 et 6) |
 | Effacer la trace d'une exécution pour la rejouer | La base de la passerelle est un autre serveur PostgreSQL que la sienne ; une intention déjà exécutée n'est jamais rejugée | En place (lot 3), avec la limite 7 |
 | Faire exécuter deux fois la même intention, ou deux dossiers en même temps sur un compte | Une exécution par intention ; une à la fois par compte, sous verrou | En place (lot 3) : `GW_EXECUTION_PENDING` |
 | Faire publier une version dont un compte a une adresse étrangère au HSM | La passerelle compare l'adresse du compte à celle de sa clé dans le HSM | En place (lot 3) : `GW_ACCOUNT_KEY_MISMATCH` |
@@ -63,15 +63,34 @@ Le serveur n'est pas de confiance, mais il applique tout de même les règles : 
 
 Une session volée permet de lire, pas d'agir : agir demande la clé de la personne.
 
+### Ce que les applications contrôlent elles-mêmes (lots 5 et 6)
+
+La passerelle arrête un dossier faux. Mais une personne honnête ne doit pas non plus être amenée à signer autre chose que ce qu'elle croit : c'est aux écrans de l'empêcher. Chaque ligne est prouvée dans Chromium, en réécrivant les réponses du serveur à l'entrée du navigateur.
+
+| Tentative du serveur | Ce qui l'arrête | État |
+|---|---|---|
+| Montrer un petit montant pour faire valider un gros | Compte, destinataire et montant affichés sont lus dans l'intention signée, pas dans le résumé du serveur | En place (lot 5) |
+| Rendre une autre intention que celle demandée | L'empreinte de l'intention reçue doit être celle de l'adresse de la page ; sinon rien n'est affiché | En place (lot 5) |
+| Présenter une intention dont la signature est fausse | Signature vérifiée avec les clés de la version citée, lue auprès de la passerelle ; sans elle, aucune action n'est proposée | En place (lot 5) |
+| Glisser une validation fausse, ou d'une autre transaction, parmi celles que cite la suivante | Seules les validations vérifiées et rattachées à cette transaction sont citées | En place (lot 5) ; la passerelle le recontrôle de toute façon |
+| Faire signer un contenu différent de celui qui est affiché | Le panneau de signature affiche les octets qu'il signe ; ils sont composés dans le navigateur | En place (lot 5) |
+| Annoncer une empreinte pour faire approuver une autre version | L'approbation porte sur l'empreinte calculée par le navigateur sur la version affichée | En place (lot 6) |
+| Faire approuver une version que son auteur n'a pas signée | Signature de l'auteur vérifiée avec les clés de la version précédente ; sans elle, pas de bouton | En place (lot 6) |
+| Noyer une clé remplacée dans une version par ailleurs anodine | L'écran d'approbation liste ce qui change par rapport à la version précédente, clés comprises | En place (lot 6) |
+| Afficher l'identifiant d'une clé et en faire inscrire une autre | Personne, clés et identifiants de clé sont relus dans la demande d'enrôlement signée ; l'identifiant est calculé sur place | En place (lot 6) |
+| Présenter une demande d'enrôlement fabriquée | Une demande non signée par la clé qu'elle présente n'est pas proposée. Une demande entièrement fabriquée, avec sa propre clé, n'est arrêtée que par la comparaison de l'identifiant de clé entre l'administrateur et la personne (limite 20) | En place (lot 6) |
+
 ## 4. Clé d'une personne
 
 | Menace | Mesure | État |
 |---|---|---|
-| Vol du fichier de clé ou de la base du navigateur | Clé chiffrée en AES-256-GCM sous une clé dérivée du mot de passe (PBKDF2, 600 000 itérations au moins) | Format en place (lot 0) |
+| Vol du fichier de clé ou de la base du navigateur | Clé chiffrée en AES-256-GCM sous une clé dérivée du mot de passe (PBKDF2, 600 000 itérations au moins). Le navigateur ne garde que ce fichier chiffré (IndexedDB) | En place (lots 0 et 5) |
 | Fichier affaibli (peu d'itérations) | Refusé à la lecture | En place (lot 0) : `KEYFILE_WEAK_KDF` |
 | Fichier altéré ou champs échangés | Chiffrement authentifié ; champs en clair liés au chiffré | En place (lot 0) : `KEYFILE_DECRYPT` |
-| Extraction de la clé par un script de la page | Clé importée non extractible ; en clair le temps d'une signature seulement | Bibliothèque en place (lot 0) ; écrans au lot 5 |
-| Signature à l'insu de la personne | Mot de passe redemandé à chaque signature ; l'écran affiche les octets signés | Lot 5 |
+| Extraction de la clé par un script de la page | Clé importée non extractible ; en clair le temps d'une signature seulement ; jamais gardée déverrouillée entre deux signatures | En place (lots 0 et 5) |
+| Signature à l'insu de la personne | Mot de passe redemandé à chaque signature ; l'écran affiche les octets signés ; un mot de passe faux ne signe rien | En place (lot 5) |
+| Perte de la clé avec le navigateur | Export du fichier de clé obligatoire à la création : on ne peut pas continuer sans l'avoir téléchargé ; le même fichier s'importe dans un autre navigateur | En place (lot 5) |
+| Usage de la clé d'une application dans l'autre | Wallet et concepteur sont deux origines : chacun a son rangement | En place (lot 5) |
 
 ## 5. HSM simulé
 
@@ -112,7 +131,7 @@ Ce que le HSM simulé ne fait pas, par conception : il ne vérifie aucune règle
 
 S'y ajoutent, au lot 0 :
 
-9. **Les écrans n'existent pas encore** (lots 5 et 6) : le parcours complet est joué par l'API. Tant que le wallet n'affiche pas ce qui est signé, rien ne protège une personne contre un objet qu'on lui ferait signer à l'aveugle.
+9. *(Levée aux lots 5 et 6 : les écrans existent et affichent ce qui est signé.)*
 10. **Les clés de `protocol/vectors/` sont publiques.** Elles ne servent qu'aux tests et ne doivent jamais être inscrites dans une configuration réelle ni recevoir de fonds.
 
 S'y ajoutent, au lot 2 :
@@ -134,4 +153,13 @@ S'y ajoutent, au lot 4 :
 19. **Le code d'initialisation est un secret d'exploitation statique.** Il ne sert plus une fois la configuration initialisée, mais reste dans l'environnement du service.
 20. **L'enrôlement ne prouve que la possession de la clé.** Que la clé soit bien celle de la personne se vérifie hors du système, entre elle et un administrateur (identifiant de clé).
 21. **Les sessions sont de simples jetons au porteur**, sans lien avec le navigateur ; huit heures par défaut.
+
+S'y ajoutent, aux lots 5 et 6 :
+
+22. **Les listes et les états viennent du serveur sans contrôle.** Un serveur compromis peut cacher une tâche, ou afficher « Confirmée » pour une transaction qui ne l'est pas : le wallet n'interroge pas la blockchain. Il ne peut rien faire signer par ce moyen, mais il peut tromper sur l'avancement.
+23. **Le destinataire n'est contrôlé par personne d'autre que les valideurs.** Aucune liste d'adresses autorisées : l'écran montre l'adresse entière, à eux de la reconnaître.
+24. **Le mot de passe d'une clé n'est soumis qu'à une longueur minimale** (huit caractères). Le fichier de clé volé, sa résistance tient à ce mot de passe et au coût de la dérivation.
+25. **Aucune politique de sécurité du contenu (CSP) n'est posée** sur les deux applications, et le jeton de session est lisible par un script de la page (`sessionStorage`). Un script injecté pourrait lire la session, pas la clé ; il pourrait aussi modifier ce que l'écran affiche, ce qui ramène à la limite 1.
+26. **Pendant l'initialisation**, la version initiale signée et le code d'initialisation restent dans l'onglet de l'administrateur (`sessionStorage`) jusqu'à l'accord de la passerelle.
+27. **Une seule clé par personne à l'écran.** Le protocole en admet plusieurs ; les écrans n'en créent et n'en inscrivent qu'une, et ne savent pas remplacer la clé d'une personne déjà inscrite autrement qu'en la retirant puis en la réinscrivant.
 

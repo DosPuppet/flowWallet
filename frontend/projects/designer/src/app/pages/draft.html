@@ -1,0 +1,516 @@
+@if (draft(); as d) {
+  <h2>
+    Brouillon n° {{ d.id }}
+    <span class="badge" data-testid="draft-status">{{ status[d.status] }}</span>
+  </h2>
+}
+@if (error()) {
+  <p class="error" role="alert">{{ error() }}</p>
+}
+
+@if (pending(); as action) {
+  <fw-sign-panel
+    [content]="action.content"
+    [summary]="action.summary"
+    [label]="action.label"
+    (signed)="submit($event)"
+    (cancelled)="pending.set(null)"
+  />
+} @else if (draft()?.status === 'EDITING' && working(); as w) {
+  <!-- ======================= Personnes ======================= -->
+  <section class="panel">
+    <h3>Administrateurs</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Identifiant</th>
+          <th>Nom</th>
+          <th>Identifiant de la clé</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (person of w.admins; track person.id) {
+          <tr>
+            <td>{{ person.id }}</td>
+            <td><input [attr.name]="'admin-name-' + person.id" [(ngModel)]="person.name" /></td>
+            <td class="mono">{{ short(kids()[person.keys[0].pub] ?? '', 16, 8) }}</td>
+            <td>
+              <button type="button" class="secondary" (click)="removePerson('admins', person.id)">
+                Retirer
+              </button>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    <label
+      >Nombre d'approbations exigé pour la version suivante
+      <input type="number" name="adminQuorum" min="1" [(ngModel)]="w.adminQuorum"
+    /></label>
+  </section>
+
+  <section class="panel">
+    <h3>Utilisateurs</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Identifiant</th>
+          <th>Nom</th>
+          <th>Identifiant de la clé</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (person of w.users; track person.id) {
+          <tr [attr.data-testid]="'user-' + person.id">
+            <td>{{ person.id }}</td>
+            <td><input [attr.name]="'user-name-' + person.id" [(ngModel)]="person.name" /></td>
+            <td class="mono">{{ short(kids()[person.keys[0].pub] ?? '', 16, 8) }}</td>
+            <td>
+              <button type="button" class="secondary" (click)="removePerson('users', person.id)">
+                Retirer
+              </button>
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="4">Aucun utilisateur.</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+
+    <h4>Demandes d'enrôlement à inscrire</h4>
+    <p class="muted">Avant d'inscrire une clé, vérifiez son identifiant avec la personne.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Identifiant</th>
+          <th>Identifiant de la clé</th>
+          <th>Nom à inscrire</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (enrolment of newcomers(); track enrolment.id) {
+          <tr [attr.data-testid]="'enrolment-' + enrolment.personId">
+            <td>{{ enrolment.personId }}</td>
+            <td class="mono">{{ short(enrolment.keyIds[0], 16, 8) }}</td>
+            <td>
+              <input
+                [attr.name]="'enrolment-name-' + enrolment.personId"
+                [(ngModel)]="names[enrolment.personId]"
+                [placeholder]="enrolment.personId"
+              />
+            </td>
+            <td>
+              <button type="button" (click)="addPerson(enrolment, 'users')">
+                Inscrire comme utilisateur
+              </button>
+              <button type="button" class="secondary" (click)="addPerson(enrolment, 'admins')">
+                Inscrire comme administrateur
+              </button>
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="4">Aucune demande en attente.</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ======================= Groupes ======================= -->
+  <section class="panel">
+    <h3>Groupes</h3>
+    @for (group of w.groups; track group.id) {
+      <fieldset [attr.data-testid]="'group-' + group.id">
+        <legend>{{ group.name }} ({{ group.id }})</legend>
+        @for (user of w.users; track user.id) {
+          <label class="inline">
+            <input
+              type="checkbox"
+              [attr.name]="'member-' + group.id + '-' + user.id"
+              [checked]="group.members.includes(user.id)"
+              (change)="toggleMember(group, user.id, $event)"
+            />
+            {{ user.id }}
+          </label>
+        }
+        <button type="button" class="secondary" (click)="removeGroup(group.id)">
+          Retirer le groupe
+        </button>
+      </fieldset>
+    }
+    <label
+      >Identifiant du groupe
+      <input name="groupId" [(ngModel)]="groupId" pattern="[a-z0-9][a-z0-9._-]*"
+    /></label>
+    <label>Nom du groupe <input name="groupName" [(ngModel)]="groupName" /></label>
+    <button type="button" [disabled]="!groupId" (click)="addGroup()">Ajouter le groupe</button>
+  </section>
+
+  <!-- ======================= Réseaux et comptes ======================= -->
+  <section class="panel">
+    <h3>Réseaux</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Identifiant</th>
+          <th>Nom</th>
+          <th>Chaîne</th>
+          <th>Plafond du prix du gaz (wei)</th>
+          <th>Plafond du pourboire (wei)</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (network of w.networks; track network.id) {
+          <tr>
+            <td>{{ network.id }}</td>
+            <td>{{ network.name }}</td>
+            <td>{{ network.chainId }}</td>
+            <td>
+              <input [attr.name]="'max-fee-' + network.id" [(ngModel)]="network.maxFeePerGasWei" />
+            </td>
+            <td>
+              <input
+                [attr.name]="'max-tip-' + network.id"
+                [(ngModel)]="network.maxPriorityFeePerGasWei"
+              />
+            </td>
+            <td>
+              <button type="button" class="secondary" (click)="removeNetwork(network.id)">
+                Retirer le réseau
+              </button>
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="6">Aucun réseau.</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    @if (!hasLocalNetwork()) {
+      <button type="button" (click)="addLocalNetwork()">Ajouter le réseau local</button>
+    }
+    <details>
+      <summary>Déclarer un autre réseau</summary>
+      <p class="muted">
+        La passerelle doit avoir un point d'accès réglé pour ce réseau, sous le même identifiant.
+      </p>
+      <label
+        >Identifiant du réseau
+        <input name="networkId" [(ngModel)]="networkId" pattern="[a-z0-9][a-z0-9._-]*"
+      /></label>
+      <label>Nom du réseau <input name="networkName" [(ngModel)]="networkName" /></label>
+      <label
+        >Identifiant de chaîne
+        <input type="number" name="networkChainId" min="1" [(ngModel)]="networkChainId"
+      /></label>
+      <label
+        >Plafond du prix du gaz (wei) <input name="networkMaxFee" [(ngModel)]="networkMaxFee"
+      /></label>
+      <label
+        >Plafond du pourboire (wei) <input name="networkMaxTip" [(ngModel)]="networkMaxTip"
+      /></label>
+      <button type="button" [disabled]="!networkId || !networkChainId" (click)="addNetwork()">
+        Ajouter le réseau
+      </button>
+    </details>
+
+    <h3>Comptes</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Identifiant</th>
+          <th>Nom</th>
+          <th>Réseau</th>
+          <th>Adresse</th>
+          <th>Clé dans le HSM</th>
+          <th>Actif</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (account of w.accounts; track account.id) {
+          <tr [attr.data-testid]="'account-' + account.id">
+            <td>{{ account.id }}</td>
+            <td>{{ account.name }}</td>
+            <td>{{ account.network }}</td>
+            <td class="mono" data-testid="account-address">{{ account.address }}</td>
+            <td class="mono">{{ short(account.keyRef, 10, 4) }}</td>
+            <td>
+              <input
+                type="checkbox"
+                [attr.name]="'active-' + account.id"
+                [(ngModel)]="account.active"
+              />
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="6">Aucun compte.</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    <p class="muted">
+      Créer un compte crée sa clé dans le HSM ; l'adresse du compte est celle de cette clé.
+    </p>
+    <label
+      >Identifiant du compte
+      <input name="accountId" [(ngModel)]="accountId" pattern="[a-z0-9][a-z0-9._-]*"
+    /></label>
+    <label>Nom du compte <input name="accountName" [(ngModel)]="accountName" /></label>
+    <label>
+      Réseau
+      <select name="accountNetwork" [(ngModel)]="accountNetwork">
+        @for (network of w.networks; track network.id) {
+          <option [value]="network.id">{{ network.name }}</option>
+        }
+      </select>
+    </label>
+    <button type="button" [disabled]="!accountId || w.networks.length === 0" (click)="addAccount()">
+      Créer le compte
+    </button>
+  </section>
+
+  <!-- ======================= Workflows : éditeur d'étapes ======================= -->
+  <section class="panel">
+    <h3>Workflows</h3>
+    @for (workflow of w.workflows; track workflow.id) {
+      <fieldset [attr.data-testid]="'workflow-' + workflow.id">
+        <legend>{{ workflow.name }} ({{ workflow.id }}) — compte {{ workflow.account }}</legend>
+        <p data-testid="workflow-line">{{ describe(workflow) }}</p>
+        <label>
+          Groupe initiateur
+          <select [attr.name]="'initiator-' + workflow.id" [(ngModel)]="workflow.initiatorGroup">
+            @for (group of w.groups; track group.id) {
+              <option [value]="group.id">{{ group.name }}</option>
+            }
+          </select>
+        </label>
+        <table>
+          <thead>
+            <tr>
+              <th>Étape</th>
+              <th>Groupe</th>
+              <th>Validations exigées</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (step of workflow.steps; track $index) {
+              <tr>
+                <td>{{ $index + 1 }}</td>
+                <td>
+                  <select
+                    [attr.name]="'step-group-' + workflow.id + '-' + $index"
+                    [(ngModel)]="step.group"
+                  >
+                    @for (group of w.groups; track group.id) {
+                      <option [value]="group.id">{{ group.name }}</option>
+                    }
+                  </select>
+                </td>
+                <td>
+                  <input
+                    type="number"
+                    min="1"
+                    [attr.name]="'step-quorum-' + workflow.id + '-' + $index"
+                    [(ngModel)]="step.quorum"
+                  />
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    class="secondary"
+                    title="Monter l'étape"
+                    (click)="moveStep(workflow, $index, -1)"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    class="secondary"
+                    title="Descendre l'étape"
+                    (click)="moveStep(workflow, $index, 1)"
+                  >
+                    ↓
+                  </button>
+                  <button type="button" class="secondary" (click)="removeStep(workflow, $index)">
+                    Retirer l'étape
+                  </button>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="4">Aucune étape : ajoutez-en au moins une.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <button type="button" (click)="addStep(workflow)">Ajouter une étape</button>
+        <label>
+          Groupe d'envoi
+          <select [attr.name]="'sender-' + workflow.id" [(ngModel)]="workflow.senderGroup">
+            @for (group of w.groups; track group.id) {
+              <option [value]="group.id">{{ group.name }}</option>
+            }
+          </select>
+        </label>
+        <button type="button" class="secondary" (click)="removeWorkflow(workflow.id)">
+          Retirer le workflow
+        </button>
+      </fieldset>
+    }
+    <h4>Nouveau workflow</h4>
+    <label
+      >Identifiant du workflow
+      <input name="workflowId" [(ngModel)]="workflowId" pattern="[a-z0-9][a-z0-9._-]*"
+    /></label>
+    <label>Nom du workflow <input name="workflowName" [(ngModel)]="workflowName" /></label>
+    <label>
+      Compte
+      <select name="workflowAccount" [(ngModel)]="workflowAccount">
+        @for (account of w.accounts; track account.id) {
+          <option [value]="account.id">{{ account.name }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      Groupe initiateur
+      <select name="workflowInitiator" [(ngModel)]="workflowInitiator">
+        @for (group of w.groups; track group.id) {
+          <option [value]="group.id">{{ group.name }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      Groupe d'envoi
+      <select name="workflowSender" [(ngModel)]="workflowSender">
+        @for (group of w.groups; track group.id) {
+          <option [value]="group.id">{{ group.name }}</option>
+        }
+      </select>
+    </label>
+    <button
+      type="button"
+      [disabled]="!workflowId || !workflowAccount || !workflowInitiator || !workflowSender"
+      (click)="addWorkflow()"
+    >
+      Ajouter le workflow
+    </button>
+  </section>
+
+  <section class="panel">
+    <h3>Publication</h3>
+    <p>
+      Figer le brouillon, c'est signer la version complète. Elle ne pourra plus être modifiée, et
+      les administrateurs approuveront son empreinte.
+    </p>
+    <button type="button" class="secondary" (click)="save()">Enregistrer le brouillon</button>
+    <button type="button" (click)="freeze()">Figer et signer</button>
+    @if (saved()) {
+      <span class="ok" data-testid="saved">Brouillon enregistré.</span>
+    }
+  </section>
+} @else if (draft(); as d) {
+  <!-- ======================= Version figée ======================= -->
+  @if (frozen(); as signed) {
+    <section class="panel">
+      <h3>Version {{ signed.content.seq }}, signée par {{ signed.content.signer }}</h3>
+      <p>
+        Empreinte : <span class="mono" data-testid="draft-hash">{{ signed.hash }}</span>&nbsp;
+        @if (signed.verified) {
+          <span class="ok">✓ signature de l'auteur vérifiée</span>
+        } @else if (d.status === 'FROZEN') {
+          <span class="error">✗ {{ signed.error }}</span>
+        }
+      </p>
+      <h4>Ce qui change par rapport à la version {{ signed.content.seq - 1 }}</h4>
+      <ul data-testid="changes">
+        @for (change of changes(); track $index) {
+          <li>{{ change }}</li>
+        } @empty {
+          <li>Rien.</li>
+        }
+      </ul>
+      <h4>La version entière</h4>
+      <dl>
+        <dt>Administrateurs</dt>
+        <dd>{{ ids(signed.content.admins) }} — quorum {{ signed.content.adminQuorum }}</dd>
+        <dt>Utilisateurs</dt>
+        <dd>{{ ids(signed.content.users) || 'aucun' }}</dd>
+        <dt>Groupes</dt>
+        <dd>
+          @for (group of signed.content.groups; track group.id) {
+            <div>{{ group.name }} ({{ group.id }}) : {{ group.members.join(', ') }}</div>
+          } @empty {
+            aucun
+          }
+        </dd>
+        <dt>Comptes</dt>
+        <dd>
+          @for (account of signed.content.accounts; track account.id) {
+            <div>
+              {{ account.name }} — <span class="mono">{{ account.address }}</span>
+            </div>
+          } @empty {
+            aucun
+          }
+        </dd>
+        <dt>Workflows</dt>
+        <dd>
+          @for (workflow of signed.content.workflows; track workflow.id) {
+            <div>{{ workflow.name }} : {{ describe(workflow) }}</div>
+          } @empty {
+            aucun
+          }
+        </dd>
+      </dl>
+      <details>
+        <summary>Contenu exact de la version signée</summary>
+        <pre class="signed-text">{{ signed.text }}</pre>
+      </details>
+    </section>
+  }
+  <section class="panel">
+    <h3>Approbations</h3>
+    <p data-testid="approvals">
+      {{ d.approvals.length }} sur {{ d.quorum }} : {{ approvers(d) || 'aucune' }}
+    </p>
+    @if (d.error) {
+      <p class="error" data-testid="gateway-error">
+        La passerelle a refusé cette version : {{ d.error }}
+      </p>
+    }
+    @if (d.status === 'FROZEN') {
+      @if (!frozen()?.verified) {
+        <p class="error" data-testid="untrusted">
+          La signature de cette version ne se vérifie pas : elle ne peut pas être approuvée.
+        </p>
+      } @else if (!hasApproved()) {
+        <button type="button" (click)="approve()">Approuver cette version</button>
+      } @else {
+        <p class="muted">Vous avez approuvé cette version.</p>
+      }
+      @if (d.approvals.length >= d.quorum) {
+        <button type="button" class="secondary" (click)="publish()">
+          Présenter de nouveau à la passerelle
+        </button>
+      }
+    }
+    @if (d.status === 'PUBLISHED') {
+      <p class="ok">Cette version est publiée : c'est la version courante, ou elle l'a été.</p>
+    }
+    @if (d.status === 'OBSOLETE') {
+      <p class="warn">
+        Une autre version a été publiée entre-temps. Repartez de la version courante.
+      </p>
+    }
+  </section>
+}

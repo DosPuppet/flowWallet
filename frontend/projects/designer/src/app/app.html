@@ -1,7 +1,28 @@
 <header class="banner">
   <h1>{{ title }}</h1>
-  <p>Définir utilisateurs, groupes, workflows et comptes</p>
+  @if (identity.session(); as session) {
+    <nav>
+      <a routerLink="/accueil">Accueil</a>
+      <a routerLink="/versions">Versions</a>
+      <a routerLink="/journal">Journal</a>
+      <a routerLink="/ma-cle">Ma clé</a>
+    </nav>
+    <span class="who">
+      <strong data-testid="who">{{ session.signer }}</strong>
+      <button type="button" class="secondary" (click)="logout()">Déconnexion</button>
+    </span>
+  }
 </header>
 <main>
   <router-outlet />
 </main>
+<footer class="config">
+  @if (config.head(); as head) {
+    Configuration courante : version {{ head.seq }}
+    <span class="mono" title="Empreinte de la version, lue auprès de la passerelle">{{
+      short(head.hash)
+    }}</span>
+  } @else {
+    Configuration courante : non disponible
+  }
+</footer>

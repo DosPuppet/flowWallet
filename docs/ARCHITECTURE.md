@@ -1,6 +1,6 @@
 # Architecture de l'application
 
-État au lot 4 (26/11/2026). Ce document décrit les composants, ce que chacun contient et ce qui les sépare. Les échanges entre eux sont dans `FLUX.md`, l'organisation du code dans `CODE.md`, le format des objets signés dans `PROTOCOL.md`.
+État aux lots 5 et 6 (26/11/2026). Ce document décrit les composants, ce que chacun contient et ce qui les sépare. Les échanges entre eux sont dans `FLUX.md`, l'organisation du code dans `CODE.md`, le format des objets signés dans `PROTOCOL.md`.
 
 ## 1. Vue d'ensemble
 
@@ -46,33 +46,51 @@ La passerelle est le composant de confiance du prototype. Les limites de ce mod�
 
 Application web Angular de l'utilisateur. Servie sur `http://localhost:4200` en local.
 
-| | |
-|---|---|
-| Rôle | Créer une transaction, valider, rejeter, envoyer, suivre |
-| Contenu actuel | Cadre de l'application en français, page d'accueil, contrôle du navigateur (origine sécurisée, WebCrypto, IndexedDB) |
-| Prévu (lot 5) | Première connexion, mes tâches, nouvelle transaction, valider, rejeter, envoyer, historique, ma clé |
+Rôle : créer une transaction, valider, rejeter, envoyer, suivre. Réservé aux utilisateurs : un administrateur qui s'y connecte est renvoyé vers le concepteur.
+
+| Page | Adresse | Contenu |
+|---|---|---|
+| Première connexion | `/premiere-connexion` | Créer sa clé (mot de passe, export obligatoire du fichier de clé), déposer sa demande d'enrôlement avec le code d'invitation ; ou importer un fichier de clé existant. Contrôle du navigateur |
+| Connexion | `/connexion` | Déverrouiller sa clé pour signer le défi du serveur |
+| Mes tâches | `/taches` | Ce que la personne a à valider ou à envoyer, relu toutes les deux secondes |
+| Nouvelle transaction | `/nouvelle` | Compte (parmi ceux dont la personne est initiatrice), destinataire, montant en ETH, durée de validité ; relecture, puis signature de l'intention |
+| Transaction | `/transactions/<empreinte>` | État, contenu de l'intention, tableau des signatures revérifiées ; valider, rejeter (avec commentaire), envoyer, annuler |
+| Historique | `/historique` | Toutes les transactions, de la plus récente à la plus ancienne |
+| Ma clé | `/ma-cle` | Identifiant de la clé, nouvel export du fichier, retrait de la clé du navigateur |
+
+Le bandeau dit qui est connecté ; le pied de page rappelle en permanence la version de configuration courante, lue auprès de la passerelle et relue toutes les cinq secondes.
 
 ### 3.2 Concepteur — `frontend/projects/designer`
 
 Application web Angular de l'administrateur. Servie sur `http://localhost:4201` : une origine distincte de celle du wallet, donc un stockage de clé distinct.
 
-| | |
-|---|---|
-| Rôle | Définir utilisateurs, groupes, workflows et comptes ; approuver les versions de configuration |
-| Contenu actuel | Cadre de l'application en français, page d'accueil, contrôle du navigateur |
-| Prévu (lot 6) | Initialisation, utilisateurs, groupes, éditeur d'étapes, comptes, publication, versions, journal |
+Rôle : définir utilisateurs, groupes, workflows et comptes ; approuver les versions de configuration. Réservé aux administrateurs.
+
+| Page | Adresse | Contenu |
+|---|---|---|
+| Première connexion | `/premiere-connexion` | Comme dans le wallet ; avant l'initialisation, le code à saisir est le code d'initialisation |
+| Initialisation | `/initialisation` | Choisir les administrateurs parmi les demandes d'enrôlement, fixer leur quorum, signer la version initiale ; l'écran affiche l'empreinte à inscrire comme ancre de la passerelle, puis propose de nouveau. Seule page offerte tant que le système n'est pas initialisé |
+| Connexion | `/connexion` | Comme dans le wallet |
+| Accueil | `/accueil` | Brouillons à approuver, liste des brouillons, création d'un brouillon à partir de la version courante, invitations, demandes d'enrôlement reçues |
+| Brouillon | `/brouillons/<n°>` | En rédaction : personnes (inscription des demandes d'enrôlement, quorum des administrateurs), groupes et leurs membres, réseaux, comptes (la clé est créée dans le HSM), workflows et **éditeur d'étapes** (groupe, quorum, ordre), enregistrement, puis « Figer et signer ». Figé : version relue et vérifiée, ce qu'elle change par rapport à la précédente, approbations, « Approuver » |
+| Versions | `/versions` | La chaîne de configuration lue auprès de la passerelle, de l'ancre à la version courante |
+| Journal | `/journal` | Le journal du serveur de workflows |
+| Ma clé | `/ma-cle` | Comme dans le wallet |
 
 ### 3.3 Bibliothèque partagée — `frontend/projects/shared`
 
 Commune aux deux applications.
 
-| Partie | Contenu actuel |
+| Partie | Contenu |
 |---|---|
-| `crypto` | Base64url strict, lecture JSON stricte, enveloppe signée (lire, vérifier, signer), interface `Signer` et signature WebCrypto, fichier de clé (créer, ouvrir), contrôle du navigateur. Aucune dépendance à Angular ; `crypto.subtle` seulement |
-| `protocol` | Types TypeScript des contenus signés, identifiant d'objet, encodage d'un contenu |
-| `ui` | Encadré « contrôle du navigateur » |
+| `crypto` | Base64url strict, lecture JSON stricte, enveloppe signée (lire, vérifier, signer), interface `Signer` et signature WebCrypto, fichier de clé (créer, ouvrir), contrôle du navigateur, **rangement de la clé dans IndexedDB** (`key-vault` : le fichier de clé chiffré, jamais la clé en clair). Aucune dépendance à Angular ; `crypto.subtle` et `indexedDB` seulement |
+| `protocol` | Types TypeScript des contenus signés, identifiant d'objet, encodage d'un contenu ; montants (`amounts` : ETH saisis, wei signés, en entiers) ; **vérification des objets reçus du serveur** (`verify` : signature contre les clés de la configuration, relecture des demandes d'enrôlement) |
+| `api` | `ApiClient` (serveur de workflows), `GatewayReader` (lecture de la configuration auprès de la passerelle), `ConfigService` (version courante), `AppConfig` (adresses des serveurs, lues dans `config.json` au lancement) |
+| `session` | `IdentityService` : la personne devant l'écran — sa clé rangée, sa session, signer, se connecter ; gardes de navigation |
+| `ui` | `SignPanel` (« Ce que vous allez signer »), `KeySetup` (première connexion), `LoginForm`, `MyKey`, encadré « contrôle du navigateur », libellés des états et des codes de refus |
+| `styles/base.css` | Feuille de style commune aux deux applications |
 
-À venir : le coffre de clés dans IndexedDB (lot 5), les composants d'affichage d'un objet signé.
+**Deux règles tiennent les écrans.** Tout acte qui compte passe par `SignPanel`, qui montre un résumé puis le texte exact du contenu, redemande le mot de passe et signe ces octets-là. Et rien de ce qui est affiché avant une signature ne vient du serveur de workflows sans avoir été relu : les objets signés sont revérifiés dans le navigateur avec les clés de la configuration, elle-même lue auprès de la passerelle (`SECURITY.md`, section 3).
 
 ### 3.4 Serveur de workflows — `backend/workflow-server`
 
@@ -144,16 +162,17 @@ Python. Ne fait partie d'aucun serveur.
 |---|---|
 | `tools/custody` | Implémentation indépendante du protocole : lire, vérifier **et signer** une enveloppe, créer et ouvrir un fichier de clé, construire les objets |
 | `tools/gen_vectors.py`, `tools/vectorgen` | Producteurs des vecteurs de test ; depuis le lot 1, ceux des règles (forme des objets, chaînes de configuration, transactions) |
-| `tools/proof` | Lanceurs de l'outil Java et de la page de preuve dans Chromium |
-| `tools/tests` | Vecteurs rejoués en Python et dans Chromium, schémas, preuves croisées |
+| `tools/proof` | Lanceurs de l'outil Java, de la page de preuve dans Chromium et des services (`stack`) ; scénario signé par l'outillage (`scenario`) ; **jeu de démonstration** (`demo`) ; service des deux applications construites (`webapps`) |
+| `tools/tests` | Vecteurs rejoués en Python et dans Chromium, schémas, preuves croisées, parcours par l'API, et **parcours dans le navigateur** (`test_wallet.py`, `test_designer.py`, sur `browser_support.py`) |
 
-À venir : jeu de démonstration, tests de bout en bout par l'API puis par le navigateur, lancement local en une commande.
+À venir : lancement local en une commande (lot 7).
 
 ## 4. Données
 
 | Donnée | Où | Lot |
 |---|---|---|
-| Clé d'un utilisateur ou d'un administrateur | Navigateur (IndexedDB), chiffrée ; fichier d'export chez la personne | 5 |
+| Clé d'un utilisateur ou d'un administrateur | Navigateur : IndexedDB, base `flowwallet`, une identité par application (identifiant de la personne et fichier de clé chiffré) ; fichier d'export chez la personne | 5 — en place |
+| Jeton de session | Navigateur : `sessionStorage`, le temps de l'onglet | 5 — en place |
 | Brouillons, objets signés reçus, états des transactions, sessions, journal | Base du serveur de workflows (`var/workflow/pg`) | 4 — en place |
 | Chaîne de configuration vérifiée, exécutions, journal de la passerelle | Base de la passerelle (`var/gateway/pg`), accessible à elle seule | 3 — en place |
 | Clés des comptes | Magasin chiffré du HSM simulé : `var/hsm/keystore.json` | 2 — en place |
@@ -192,8 +211,8 @@ Tout tourne sur le poste, à l'écoute de `127.0.0.1` seulement.
 
 | Élément | Adresse | État actuel |
 |---|---|---|
-| Wallet | `http://localhost:4200` | Servi par `ng serve wallet` |
-| Concepteur | `http://localhost:4201` | Servi par `ng serve designer` |
+| Wallet | `http://localhost:4200` | Complet ; servi par `ng serve wallet` |
+| Concepteur | `http://localhost:4201` | Complet ; servi par `ng serve designer` |
 | Serveur de workflows | `http://127.0.0.1:8081` | Complet |
 | Passerelle de signature | `http://127.0.0.1:8082` | Complète |
 | HSM simulé | `http://127.0.0.1:8083` | Complet : les trois opérations, avec jeton |
@@ -212,6 +231,6 @@ Ce que la version locale ne prouve pas : le cloisonnement réseau entre les serv
 | 2 — HSM simulé | Les trois opérations, clés chiffrées, journal | **Fait** |
 | 3 — Passerelle | Contrôles 0 à 13, exécutions reprenables | **Fait** (essai Sepolia en attente) |
 | 4 — Serveur de workflows | API, cycle de vie, journal | **Fait** |
-| 5 — Wallet | Écrans de l'utilisateur | À faire |
-| 6 — Concepteur | Écrans de l'administrateur | À faire |
+| 5 — Wallet | Écrans de l'utilisateur | **Fait** |
+| 6 — Concepteur | Écrans de l'administrateur | **Fait** |
 | 7 — Livraison locale | Lancement en une commande, scénario de démonstration | À faire |

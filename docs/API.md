@@ -1,6 +1,6 @@
 # Interfaces HTTP
 
-État au lot 4 (26/11/2026). Ce document décrit les interfaces HTTP des serveurs, au fur et à mesure qu'elles existent. Les échanges dans leur ensemble sont dans `FLUX.md`.
+État aux lots 5 et 6 (26/11/2026) : aucune interface n'a changé depuis le lot 4 ; les deux applications en sont désormais les clientes (`ApiClient` et `GatewayReader`, dans `frontend/projects/shared/src/lib/api`). Ce document décrit les interfaces HTTP des serveurs, au fur et à mesure qu'elles existent. Les échanges dans leur ensemble sont dans `FLUX.md`.
 
 | Serveur | Préfixe | Appelé par | État |
 |---|---|---|---|

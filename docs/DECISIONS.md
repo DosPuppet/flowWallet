@@ -324,3 +324,116 @@ Aucune version n'a changé ; aucune dépendance n'a été ajoutée.
 - Où ranger, en local, les secrets des trois serveurs : lot 7, avec le lancement en une commande.
 - Durée d'une session (huit heures) et d'un défi (une minute) : valeurs de départ.
 
+## Lot 5 — 26/11/2026
+
+Aucune version n'a changé ; aucune dépendance n'a été ajoutée. Les écrans sont faits avec Angular seul, sans bibliothèque de composants, sur une feuille de style commune.
+
+### 1. Choix faits en cours de lot
+
+**1.1 — Les adresses des serveurs sont lues au lancement** dans `config.json`, servi à côté de l'application, et non inscrites dans le code. La même construction sert en local, dans les tests (où les ports sont libres) et au déploiement. `apiUrl` doit être l'adresse que le serveur de workflows tient pour la sienne (`workflow.public-url`) : c'est le destinataire d'une connexion, et le wallet refuse de signer une connexion destinée à une autre adresse.
+
+**1.2 — Le navigateur garde le fichier de clé, pas la clé.** IndexedDB (base `flowwallet`) contient l'identifiant de la personne et le texte du fichier de clé chiffré du protocole, tel qu'il est exporté. Une identité par application et par navigateur. La clé n'est jamais gardée déverrouillée : chaque signature, connexion comprise, redemande le mot de passe, ouvre le fichier, signe et oublie. Le coût est une dérivation PBKDF2 par signature (une fraction de seconde).
+
+**1.3 — L'export précède le rangement.** À la première connexion, la clé créée n'est rangée dans le navigateur, et la demande d'enrôlement n'est envoyée, qu'après le téléchargement du fichier de clé : le bouton de suite est inactif jusque-là. Si la demande échoue (code faux), la clé reste rangée et l'écran propose de redéposer la demande.
+
+**1.4 — Session dans l'onglet.** Le jeton de session vit dans `sessionStorage` : fermer l'onglet déconnecte. Rien d'autre n'y est écrit par le wallet, et rien dans `localStorage`.
+
+**1.5 — Un seul composant fait signer** (`fw-sign-panel`). Il reçoit un contenu, affiche un résumé puis le texte exact, demande le mot de passe, signe ces octets. Aucune page ne signe autrement.
+
+**1.6 — L'écran ne croit pas le serveur de workflows.** La version de configuration est lue auprès de la passerelle et son empreinte recalculée. Une transaction est décrite d'après son intention signée, dont l'empreinte doit être celle de l'adresse de la page et dont la signature est vérifiée avec les clés de la version qu'elle cite ; sans cela, aucune action n'est proposée. Le résumé du serveur ne sert qu'à l'état et aux listes. Ce point n'était pas tenu dans le premier jet des écrans (le montant affiché venait du résumé) : il a été corrigé avant la fin du lot et il est prouvé en réécrivant les réponses du serveur (`test_a_lying_server_cannot_change_what_the_validator_sees_and_signs`).
+
+**1.7 — Chaque application n'ouvre qu'à son rôle.** Un administrateur qui se connecte au wallet est déconnecté aussitôt, avec un message. C'est un aiguillage, pas une protection : le serveur refuse de toute façon (`API_FORBIDDEN`).
+
+**1.8 — Relecture périodique, pas de canal poussé.** Tâches, transaction ouverte : toutes les deux secondes ; version courante : toutes les cinq. La relecture d'une transaction s'arrête tant qu'une signature est proposée. Suffisant pour un prototype local ; un canal poussé (SSE) se poserait au déploiement.
+
+**1.9 — Montants.** Saisis en ETH (virgule ou point), signés en wei, en entiers (`BigInt`) de bout en bout. L'adresse du destinataire est signée en minuscules, forme qu'exige le protocole ; la somme de contrôle EIP-55 d'une adresse saisie n'est pas vérifiée (question ouverte).
+
+**1.10 — Durée de validité au choix** (1 h, 4 h, 24 h), bornée par celle de la configuration. L'ordre d'envoi vaut dix minutes.
+
+**1.11 — Un refus s'affiche avec son code.** Les codes connus ont un libellé français, toujours suivi du code ; les autres s'affichent tels quels.
+
+**1.12 — Tests dans le navigateur sur les applications construites.** `ng build`, puis un petit serveur de fichiers Python par application, chacune sur son origine, avec un `config.json` qui désigne les serveurs du test. Une personne est un contexte de navigateur isolé (stockage et session propres) dans un même Chromium. Aucun crochet de test dans les applications.
+
+**1.13 — Jeu de démonstration par l'API** (`tools/proof/demo.py`) : il met la pile dans l'état du scénario du plan avec les clés de test, et écrit les fichiers de clé que les personnages importent à l'écran.
+
+### 2. Critère d'acceptation du lot
+
+| Critère du plan | Tenu par |
+|---|---|
+| Scénario Playwright à plusieurs navigateurs isolés, sur le jeu de démonstration | `tools/tests/test_wallet.py` : cinq personnes, cinq contextes isolés, sur quatre processus réels ; bruno crée, chloe valide, david et emma valident, fanny envoie ; le solde du destinataire augmente sur le nœud ; ce qui a été signé est ce qui était affiché (même empreinte) |
+| Première connexion | Clé créée à l'écran, export exigé, fichier relu en Python avec le mot de passe, demande d'enrôlement reçue ; connexion refusée tant que la clé n'est pas inscrite |
+| Mes tâches, valider, rejeter, envoyer, historique | Même fichier : tâches par personne, rejet avec commentaire, annulation par le créateur, expiration, historique |
+| Ma clé | Chaque navigateur garde sa clé ; IndexedDB ne contient que le fichier chiffré ; mot de passe faux : rien n'est signé |
+| (ajouté) Le serveur n'est pas cru sur parole | Résumé maquillé, intention substituée, signature empruntée : l'écran affiche le vrai contenu ou ne propose rien |
+
+Dix tests dans Chromium ; s'y ajoutent les tests unitaires des montants, de la vérification des objets reçus et des libellés.
+
+### 3. Écarts par rapport au plan
+
+| Écart | Raison |
+|---|---|
+| « Navigateurs isolés » : des contextes isolés d'un même Chromium, pas des processus distincts | Un contexte a son stockage, ses sessions et son IndexedDB propres : c'est l'isolement d'un profil. Lancer cinq Chromium n'apporterait rien de plus à la preuve |
+| Page « Transaction » et action « Annuler », absentes de la liste du plan | Le détail d'une transaction porte valider, rejeter, envoyer ; l'annulation est un objet signé depuis le lot 1 |
+| Solde du compte affiché à la création | Indication utile avant de signer ; donnée par le serveur, rien n'en dépend |
+
+### 4. Questions ouvertes
+
+- Politique de sécurité du contenu (CSP) des deux applications : à poser avec la livraison (limite 25).
+- Vérifier la somme de contrôle EIP-55 d'une adresse saisie en casse mixte.
+- Contrôle de l'état d'une transaction auprès de la passerelle ou du réseau, plutôt que sur la parole du serveur (limite 22).
+- Robustesse du mot de passe (limite 24).
+
+## Lot 6 — 26/11/2026
+
+Aucune version n'a changé ; aucune dépendance n'a été ajoutée. Aucune interface des serveurs n'a changé.
+
+### 1. Choix faits en cours de lot
+
+**1.1 — Initialisation à l'écran, en deux temps.** L'administrateur signe la version initiale ; tant que la passerelle ne la tient pas pour son ancre, l'écran affiche l'empreinte à lui inscrire et un bouton « Proposer de nouveau ». La version signée et le code d'initialisation sont gardés dans l'onglet (`sessionStorage`) jusqu'à l'accord de la passerelle, pour ne pas resigner — ce qui changerait l'empreinte, donc l'ancre.
+
+**1.2 — Avant l'initialisation, on s'enrôle avec le code d'initialisation**, à la même page « Première connexion » que plus tard avec un code d'invitation. Un code d'initialisation faux est refusé par le serveur comme un accès sans session (`401`) ; à cette page, l'écran le dit en clair.
+
+**1.3 — Un brouillon est une copie de travail de la version courante**, sans son en-tête. Le numéro d'ordre et l'empreinte de la version précédente sont fixés au moment de figer, d'après la passerelle : un brouillon resté ouvert pendant qu'une autre version est publiée se fige sur la bonne version précédente. Rappel de la décision 1.5 du lot 4 : le contenu du brouillon n'a aucune valeur, seule compte la version signée.
+
+**1.4 — Éditeur d'étapes.** Un workflow est une liste ordonnée d'étapes (groupe, quorum) entre un groupe initiateur et un groupe d'envoi ; on ajoute, retire, monte et descend une étape. L'écran l'écrit sur une ligne, comme le plan : `grp-a×1 → grp-b×1 → grp-c×2 → grp-send`. Un seul type d'intention existe (`eth.transfer`). L'éditeur ne juge pas : c'est le serveur, avec `custody-rules`, qui refuse à l'instant de figer, et l'écran affiche le code.
+
+**1.5 — Créer un compte crée sa clé.** « Créer le compte » demande une clé neuve au HSM, par le serveur et la passerelle, et inscrit l'adresse rendue ; l'adresse ne se saisit pas. Une clé créée pour un brouillon abandonné reste inutilisée dans le HSM (limite 16).
+
+**1.6 — Réseaux.** Un bouton ajoute le réseau local (anvil, chaîne 31337, plafonds du jeu de démonstration) ; un formulaire déclare tout autre réseau, pour l'essai sur Sepolia. Le point d'accès du réseau, lui, est un réglage de la passerelle.
+
+**1.7 — L'écran d'approbation dit ce qui change.** Il lit auprès de la passerelle la version que suit la version figée, vérifie avec ses clés la signature de l'auteur (qui doit en être administrateur : c'est la règle de la passerelle), et liste les différences — personnes, clés (par identifiant de clé), quorum, groupes, réseaux, comptes, workflows. L'approbation signe l'empreinte calculée par le navigateur. Ajouté en cours de lot : sans cette liste, une clé remplacée se perdait dans la description d'une version entière.
+
+**1.8 — Les demandes d'enrôlement sont relues dans le navigateur.** Personne, clés et identifiants de clé sont tirés de la demande signée, vérifiée contre la clé qu'elle présente ; les champs de confort que rend le serveur sont ignorés. Comme le point 1.6 du lot 5, ce n'était pas tenu dans le premier jet (l'identifiant de clé affiché était celui que calculait le serveur) ; corrigé et prouvé de la même façon.
+
+**1.9 — Une clé par personne à l'écran** (limite 27) : le protocole en admet plusieurs, les écrans n'en créent et n'en inscrivent qu'une.
+
+**1.10 — « Versions » lit la passerelle, « Journal » lit le serveur de workflows.** La chaîne affichée est celle qui fait foi. Le journal est celui du serveur ; ceux de la passerelle et du HSM restent des fichiers et des tables d'exploitation.
+
+**1.11 — Rôle d'une personne inscrite depuis une demande** : l'administrateur choisit, à l'inscription, utilisateur ou administrateur.
+
+### 2. Critère d'acceptation du lot
+
+| Critère du plan | Tenu par |
+|---|---|
+| Un workflow créé et approuvé à l'écran s'applique dans le wallet (Playwright, sept personnes) | `tools/tests/test_designer.py`, en partant d'une pile vide et sans rien préparer par l'API : alice et albert créent leur clé dans le concepteur ; alice signe la version initiale, dont l'empreinte lue à l'écran devient l'ancre de la passerelle, lancée à ce moment-là ; elle invite bruno, chloe, david, emma et fanny, qui créent leur clé dans le wallet ; elle les inscrit, compose groupes, réseau, compte et workflow dans l'éditeur, fige ; albert et elle approuvent ; les cinq utilisateurs déroulent une transaction jusqu'au transfert sur le nœud |
+| Initialisation, utilisateurs, groupes, éditeur d'étapes, comptes, publication | Même test ; les étapes sont saisies dans le désordre puis remises en ordre ; le contenu signé est comparé à ce que publie la passerelle |
+| Versions, journal | Trois versions affichées avec l'ancre ; un refus retrouvé au journal avec son code |
+| (ajouté) La configuration vit | Une deuxième version abaisse un quorum : dans le wallet, une validation suffit désormais. Une version que les règles refusent reste en rédaction. Un administrateur seul ne publie rien |
+| (ajouté) Le serveur n'est pas cru sur parole | Empreinte annoncée fausse, clé substituée dans une demande d'enrôlement, demande mal signée |
+
+Dix tests dans Chromium ; s'y ajoutent les tests unitaires du document de travail et des différences entre versions.
+
+### 3. Écarts par rapport au plan
+
+| Écart | Raison |
+|---|---|
+| Pas de pages séparées « utilisateurs », « groupes », « comptes » : ce sont les sections de la page d'un brouillon | Rien de tout cela ne se modifie hors d'un brouillon ; la version en vigueur se lit à « Versions » |
+| Page « Accueil » et invitations, absentes de la liste du plan | Enrôlement par invitation (lot 4, décision 1.2) |
+
+### 4. Questions ouvertes
+
+- Remplacer la clé d'une personne inscrite, ou lui en donner une seconde, depuis l'écran.
+- Montrer les différences aussi pendant la rédaction, avant de figer.
+- Essai sur Sepolia (lot 3) : toujours en attente d'un point d'accès et d'ETH de test ; il peut maintenant se faire depuis les écrans.
+- Lancement en une commande et rangement des secrets : lot 7.
+

@@ -23,7 +23,11 @@ Réseau local ou de test uniquement. Le HSM est simulé.
 
 - **Lot 4** (26/11/2026) : serveur de workflows — initialisation, enrôlement, connexion par défi signé, brouillons de configuration figés puis approuvés, transactions de la création à la confirmation, tâches, journal. Le parcours complet se joue par l'API, sur les quatre services réels.
 
-Les écrans du wallet et du concepteur viennent aux lots 5 et 6, la livraison locale au lot 7.
+- **Lot 5** (26/11/2026) : wallet — première connexion (clé créée dans le navigateur, export obligatoire), mes tâches, nouvelle transaction, valider, rejeter, envoyer, annuler, historique, ma clé. Chaque signature montre le texte exact qui est signé et redemande le mot de passe ; ce que rend le serveur est revérifié dans le navigateur.
+
+- **Lot 6** (26/11/2026) : concepteur — initialisation et ancre, invitations, utilisateurs, groupes, réseaux, comptes, éditeur d'étapes, version figée puis approuvée, versions, journal. Un workflow créé et approuvé à l'écran par deux administrateurs s'applique dans le wallet de cinq utilisateurs.
+
+La livraison locale (lancement en une commande) vient au lot 7.
 
 ## Où lire quoi
 
