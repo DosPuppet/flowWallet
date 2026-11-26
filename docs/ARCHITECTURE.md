@@ -1,6 +1,6 @@
 # Architecture de l'application
 
-État au lot 2 (26/11/2026). Ce document décrit les composants, ce que chacun contient et ce qui les sépare. Les échanges entre eux sont dans `FLUX.md`, l'organisation du code dans `CODE.md`, le format des objets signés dans `PROTOCOL.md`.
+État au lot 3 (26/11/2026). Ce document décrit les composants, ce que chacun contient et ce qui les sépare. Les échanges entre eux sont dans `FLUX.md`, l'organisation du code dans `CODE.md`, le format des objets signés dans `PROTOCOL.md`.
 
 ## 1. Vue d'ensemble
 
@@ -92,8 +92,11 @@ Serveur Spring Boot. `127.0.0.1:8082`, préfixe `/gateway/v1`.
 | | |
 |---|---|
 | Rôle | Contrôle des règles et des validations, construction, signature, diffusion, soldes |
-| Contenu actuel | Application qui démarre ; `GET /gateway/v1/status` |
-| Prévu (lot 3) | `/gateway/v1/keys`, `/config-versions`, `/config/head`, `/executions`, `/accounts/{adresse}/balance` ; les contrôles 0 à 13 du plan |
+| Contenu actuel (lot 3) | Les contrôles 0 à 13 du plan ; `/gateway/v1/config-versions`, `/config/head`, `/keys`, `/accounts/{adresse}/balance`, `/executions`, `/journal`. Interface décrite dans `API.md` |
+| Configuration | Part de l'ancre inscrite dans ses réglages ; repasse toutes les règles sur chaque version présentée et sur toute la chaîne à chaque démarrage ; contrôle que l'adresse de chaque compte est celle de sa clé dans le HSM |
+| Exécution | Une par intention, enregistrée étape par étape (nonce réservé, transaction signée, diffusée, confirmée) ; une à la fois par compte ; reprise d'elle-même après un arrêt |
+| Accès | Trois lectures publiques pour les applications ; jeton du serveur de workflows pour tout le reste ; elle seule détient le jeton du HSM |
+| Base | PostgreSQL embarqué, propre à la passerelle : chaîne de configuration, exécutions, journal |
 
 ### 3.6 HSM simulé — `backend/hsm-simulator`
 
@@ -118,6 +121,8 @@ Serveur Spring Boot. `127.0.0.1:8083`, préfixe `/hsm/v1`.
 | `custody-rules` | Chaîne de configuration, règles de publication, workflow, vérification du dossier | Depuis le lot 1 : chaîne vérifiée depuis l'ancre, règles de publication, règles d'une transaction objet par objet et dossier complet, avancement. Pur : ni base, ni réseau, ni horloge |
 | `chain-evm` | Couche Ethereum ; seul module avec web3j | Construction d'un transfert EIP-1559, condensat, assemblage d'une signature externe (forme basse de `s`, indice de récupération, contrôle de l'adresse), accès JSON-RPC |
 | `hsm-api` | Contrat d'interface du HSM | Interface `HsmClient` : créer une clé, lire une clé publique, signer un condensat ; `HsmException` et ses raisons de refus |
+
+| `service-support` | Ce que les deux serveurs ont en commun (lot 3) | Base PostgreSQL locale, lecture stricte des requêtes, traduction des refus, jetons. Rien qui touche au HSM ou à la blockchain |
 
 ### 3.8 Protocole — `protocol/`
 
@@ -145,15 +150,24 @@ Python. Ne fait partie d'aucun serveur.
 |---|---|---|
 | Clé d'un utilisateur ou d'un administrateur | Navigateur (IndexedDB), chiffrée ; fichier d'export chez la personne | 5 |
 | Brouillons, objets signés, tâches, journal | Base du serveur de workflows | 4 |
-| Chaîne de configuration vérifiée, exécutions | Base de la passerelle, accessible à elle seule | 3 |
+| Chaîne de configuration vérifiée, exécutions, journal de la passerelle | Base de la passerelle (`var/gateway/pg`), accessible à elle seule | 3 — en place |
 | Clés des comptes | Magasin chiffré du HSM simulé : `var/hsm/keystore.json` | 2 — en place |
 | Journal du HSM | `var/hsm/journal.jsonl` | 2 — en place |
 
-Le HSM simulé n'a pas de base de données : deux fichiers dans son dossier, réservés à leur propriétaire, dont le format est dans `API.md` (section 1.6). Les trois autres lignes sont à venir.
+Le HSM simulé n'a pas de base de données : deux fichiers dans son dossier, réservés à leur propriétaire, dont le format est dans `API.md` (section 1.6).
+
+Base de la passerelle (schéma dans `signing-gateway/src/main/resources/db/migration`) :
+
+| Table | Contenu |
+|---|---|
+| `config_version`, `config_approval` | La chaîne, enveloppes gardées telles que reçues |
+| `execution` | Une ligne par intention exécutée : état, compte, nonce, dossier reçu |
+| `execution_attempt` | Les transactions signées d'une exécution : la première, puis ses remplacements |
+| `journal` | Une ligne par issue, avec son code |
 
 Chaque service a sa base PostgreSQL. Celle de la passerelle lui est réservée : sinon le serveur de workflows pourrait effacer la trace d'une transaction exécutée et la rejouer. En local, PostgreSQL est embarqué et les données vont sous `var/` (hors git) ; voir `DECISIONS.md`, décision 3.7.
 
-Au lot 2, ni la passerelle ni le serveur de workflows n'ont encore de base.
+Au lot 3, le serveur de workflows n'a pas encore de base.
 
 ## 5. Version locale
 
@@ -164,7 +178,7 @@ Tout tourne sur le poste, à l'écoute de `127.0.0.1` seulement.
 | Wallet | `http://localhost:4200` | Servi par `ng serve wallet` |
 | Concepteur | `http://localhost:4201` | Servi par `ng serve designer` |
 | Serveur de workflows | `http://127.0.0.1:8081` | Démarre, répond sur `/api/status` |
-| Passerelle de signature | `http://127.0.0.1:8082` | Démarre, répond sur `/gateway/v1/status` |
+| Passerelle de signature | `http://127.0.0.1:8082` | Complète |
 | HSM simulé | `http://127.0.0.1:8083` | Complet : les trois opérations, avec jeton |
 | Nœud Ethereum local | `http://127.0.0.1:8545` (anvil) | Lancé par les tests de `chain-evm` sur un port libre |
 
@@ -179,7 +193,7 @@ Ce que la version locale ne prouve pas : le cloisonnement réseau entre les serv
 | 0 — Socle et preuves | Squelettes, protocole écrit, schémas, vecteurs, preuves croisées | **Fait** |
 | 1 — Protocole et règles | `custody-protocol` complet, `custody-rules` | **Fait** |
 | 2 — HSM simulé | Les trois opérations, clés chiffrées, journal | **Fait** |
-| 3 — Passerelle | Contrôles 0 à 13, exécutions reprenables | À faire |
+| 3 — Passerelle | Contrôles 0 à 13, exécutions reprenables | **Fait** (essai Sepolia en attente) |
 | 4 — Serveur de workflows | API, cycle de vie, journal | À faire |
 | 5 — Wallet | Écrans de l'utilisateur | À faire |
 | 6 — Concepteur | Écrans de l'administrateur | À faire |

@@ -13,7 +13,7 @@ from eth_account import Account
 from eth_account.typed_transactions import TypedTransaction
 from eth_utils import keccak, to_checksum_address
 
-from proof import hsm
+from proof import hsm, stack
 from proof.hsm import HsmProcess
 
 SECP256K1_ORDER = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
@@ -22,7 +22,7 @@ RECIPIENT = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8"
 
 @pytest.fixture(scope="module", autouse=True)
 def built_jar():
-    hsm.build()
+    stack.build_services()
 
 
 @pytest.fixture

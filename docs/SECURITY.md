@@ -1,6 +1,6 @@
 # Sécurité — modèle de menace
 
-Écrite au lot 0, mise à jour aux lots 1 et 2 (26/11/2026). Elle est complétée à chaque lot : un contrôle n'y est déclaré « en place » que lorsqu'un test le prouve.
+Écrite au lot 0, mise à jour aux lots 1 à 3 (26/11/2026). Elle est complétée à chaque lot : un contrôle n'y est déclaré « en place » que lorsqu'un test le prouve.
 
 ## 1. Ce que l'on protège
 
@@ -42,7 +42,10 @@
 | Publier une configuration de son cru | Chaîne depuis l'ancre, approbations du quorum des administrateurs de la version précédente | Règles en place (lot 1) : `CFG_*`. Ancre inscrite dans la passerelle : lot 3 |
 | Publier une configuration piégée (un administrateur dans un groupe, une clé pour deux personnes, un workflow qu'une seule personne peut dérouler) | Règles de publication | En place (lot 1) : `CFG_ADMIN_IN_GROUP`, `CFG_KEY_SHARED`, `CFG_WORKFLOW_UNSATISFIABLE` |
 | Figer les applications sur une ancienne configuration | Les applications lisent la version courante auprès de la passerelle | Lots 3, 5, 6 |
-| Effacer la trace d'une exécution pour la rejouer | La base de la passerelle n'est accessible qu'à elle | Lot 3 |
+| Effacer la trace d'une exécution pour la rejouer | La base de la passerelle est un autre serveur PostgreSQL que la sienne ; une intention déjà exécutée n'est jamais rejugée | En place (lot 3), avec la limite 7 |
+| Faire exécuter deux fois la même intention, ou deux dossiers en même temps sur un compte | Une exécution par intention ; une à la fois par compte, sous verrou | En place (lot 3) : `GW_EXECUTION_PENDING` |
+| Faire publier une version dont un compte a une adresse étrangère au HSM | La passerelle compare l'adresse du compte à celle de sa clé dans le HSM | En place (lot 3) : `GW_ACCOUNT_KEY_MISMATCH` |
+| Abuser du jeton de la passerelle | Le jeton ne permet que de présenter des objets signés, créer des clés inutilisées et relever les frais d'une transaction déjà autorisée, sous les plafonds | En place (lot 3) |
 
 ## 4. Clé d'une personne
 
@@ -76,7 +79,9 @@ Ce que le HSM simulé ne fait pas, par conception : il ne vérifie aucune règle
 |---|---|---|
 | Signature du HSM attribuée à un autre compte | L'adresse retrouvée à partir de la signature doit être celle du compte, avant toute diffusion | En place (lot 0) : `SignatureAssembler` |
 | Transaction refusée ou malléable (forme haute de `s`) | `s` ramené à sa forme basse | En place (lot 0) |
-| Transaction différente de l'intention | La passerelle construit la transaction à partir de l'intention approuvée ; ni le navigateur ni le serveur de workflows ne la fournissent | Lot 3 |
+| Transaction différente de l'intention | La passerelle construit la transaction à partir de l'intention approuvée ; ni le navigateur ni le serveur de workflows ne la fournissent | En place (lot 3) |
+| Frais abusifs | Plafonds de la configuration courante, y compris pour un remplacement | En place (lot 3) : `GW_FEE_ABOVE_CAP` |
+| Double dépense après un arrêt brutal | Chaque étape est enregistrée avant la suivante ; la reprise diffuse la transaction enregistrée, sans en signer une autre | En place (lot 3) |
 
 ## 7. Limites connues du prototype
 
@@ -91,7 +96,7 @@ Ce que le HSM simulé ne fait pas, par conception : il ne vérifie aucune règle
 
 S'y ajoutent, au lot 0 :
 
-9. **Les serveurs n'ont encore ni authentification ni règle métier** : ce sont des squelettes qui ne répondent que sur leur point d'état. Les règles existent (lot 1) mais aucun serveur ne les appelle encore.
+9. **Le serveur de workflows n'existe pas encore** (lot 4) : la passerelle applique déjà toutes les règles, mais c'est encore un outil de test qui lui présente les dossiers.
 10. **Les clés de `protocol/vectors/` sont publiques.** Elles ne servent qu'aux tests et ne doivent jamais être inscrites dans une configuration réelle ni recevoir de fonds.
 
 S'y ajoutent, au lot 2 :
@@ -99,3 +104,10 @@ S'y ajoutent, au lot 2 :
 11. **La fin du journal du HSM n'est pas protégée.** Une ligne retouchée ou retirée au milieu casse la chaîne ; la dernière ligne, elle, peut être retouchée, et la fin du journal coupée, sans que cela se voie. Il y faudrait un témoin gardé hors de la machine.
 12. **Pas de sauvegarde ni de rotation.** Le fichier des clés perdu, ou la clé maîtresse perdue, les clés des comptes le sont aussi ; la clé maîtresse et le jeton ne se changent pas sans intervention manuelle.
 13. **Les appels refusés sont consignés** : un appelant local sans jeton peut faire grossir le journal. Sans conséquence tant que le service n'écoute que sur `127.0.0.1`.
+
+S'y ajoutent, au lot 3 :
+
+14. **Une seule confirmation.** Une exécution est tenue pour confirmée dès le premier bloc ; sur un réseau public, une réorganisation de la chaîne pourrait la défaire.
+15. **La base locale PostgreSQL accepte toute connexion venue du poste.** En local, « accessible à la passerelle seule » tient à ce qu'elle seule connaît le port et le dossier de sa base ; le vrai cloisonnement vient avec le déploiement.
+16. **Qui détient le jeton de la passerelle peut créer des clés dans le HSM** et faire grossir son magasin. Ces clés ne servent à rien sans une version de configuration approuvée.
+

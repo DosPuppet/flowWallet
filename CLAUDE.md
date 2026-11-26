@@ -32,7 +32,7 @@ Au 26/11/2026 :
 - **Lot 0 terminé** : squelettes, protocole écrit, schémas, vecteurs, preuves croisées Java / TypeScript / Python, transaction EIP-1559 sur nœud local. Commité et envoyé sur `origin` par l'utilisateur.
 - **Lot 1 terminé**, commité sur `main` (envoi sur `origin` à faire par l'utilisateur) : objets et contrôle de leur forme (`custody-protocol`, paquet `objects`), règles (`custody-rules` : `ConfigChain`, `ConfigRules`, `TransactionRules`), vecteurs de règles construits par `tools/vectorgen/`.
 - **Lot 2 terminé**, commité sur `main` (envoi sur `origin` à faire par l'utilisateur) : HSM simulé complet (`hsm-simulator` : `KeyVault`, `EncryptedKeyStore`, `Journal`, `AccessTokenFilter`, `KeysController`), interface dans `docs/API.md`. Il ne démarre qu'avec `HSM_ACCESS_TOKEN` et `HSM_MASTER_KEY`.
-- Le lot 3 (passerelle) démarre sur demande explicite.
+- **Lot 3 terminé** : passerelle de signature (`signing-gateway` : `ExecutionService`, `ConfigStore`, `AccessFilter`, `GatewayController`), module `service-support`, PostgreSQL embarqué. Essai Sepolia non fait (il faut un point d'accès et de l'ETH de test).
 
 Depuis cette session, l'accès SSH à GitHub ne fonctionne pas : l'utilisateur envoie lui-même.
 

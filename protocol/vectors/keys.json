@@ -76,5 +76,22 @@
       "pub": "BPC0j_mCFE4RhitGfC_bV9_IM2Q0q66rnxEMsTCCgOBIkwR-u8jzAmrLUfHkF85OM5CTNu01YmxYqOOc7U7FdxU",
       "pkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgwwlbnyVLpmxsVhQJVYby_14Wi_pc01yhk7L_zwcHdZShRANCAATwtI_5ghROEYYrRnwv21ffyDNkNKuuq58RDLEwgoDgSJMEfrvI8wJqy1Hx5BfOTjOQkzbtNWJsWKjjnO1OxXcV"
     }
+  },
+  "accounts": {
+    "hsm-key-1": {
+      "privateKey": "e48852c6891f3942d0120ea2d8ee330c64f42c4134d827907f9b94905932de5b",
+      "publicKey": "04cf871f636d3bce648567c946250c8a2ec3893afb6fb96f1b3111d2f8ae37422082bc12fb0d87e63a5d75d7c5a594c31b7097f1d952d5db299a83d9fffb159ef9",
+      "address": "0x8ea6c0ab7fc6d4393c823f7b6da76e99f0610bc7"
+    },
+    "hsm-key-2": {
+      "privateKey": "d8050504b82ea3fd78498e8d81ab015cc73894610e279be5bb6873079da8aaec",
+      "publicKey": "041b29b2abcdc356e338c232fb35ac0f16f09e992b5fd42523edf8f382e9dbb7b98389c55753bf60c1adbe5d44ddefcdf7e1d91b3285324787113e7e4b50995b3a",
+      "address": "0x078233b12a3e6a2787460cab64a2d6ab96ad2dca"
+    },
+    "hsm-key-3": {
+      "privateKey": "fc99b2741ab625f1a96861f81f3f7e5d632b942525f7c01fc184af85de85ed70",
+      "publicKey": "04af78765aac3598e3c3d5eea99aad0bd0116a0587a76576e5628d396832078a56cfc6da78bdce1bbe882fafa8bbb471025015cd82b32e65b9a8600469fb9d79d2",
+      "address": "0x984c8ed1af9996657bd75a801cc3cf7bd4932a3c"
+    }
   }
 }

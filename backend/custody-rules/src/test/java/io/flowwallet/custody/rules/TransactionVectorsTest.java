@@ -114,7 +114,7 @@ class TransactionVectorsTest {
         assertThat(context.creator().id()).isEqualTo("bruno");
         assertThat(context.intent().params().amountWei()).isEqualTo(new BigInteger("250000000000000000"));
         assertThat(context.intent().params().to()).isEqualTo("0x70997970c51812dc3a010c7d01b50e0d17dc79c8");
-        assertThat(verified.currentAccount().address()).isEqualTo("0x00000000000000000000000000000000000f10a7");
+        assertThat(verified.currentAccount().address()).isEqualTo("0x8ea6c0ab7fc6d4393c823f7b6da76e99f0610bc7");
         assertThat(verified.currentAccount().keyRef()).isEqualTo("hsm-key-1");
         assertThat(verified.currentNetwork().chainId()).isEqualTo(31337);
         assertThat(verified.validations()).hasSize(2);

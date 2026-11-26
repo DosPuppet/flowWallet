@@ -1,6 +1,6 @@
 # Workflows, flux et échanges
 
-État au lot 2 (26/11/2026). Ce document décrit qui parle à qui, dans quel ordre et avec quels objets. Le format de ces objets est dans `PROTOCOL.md` ; les composants sont décrits dans `ARCHITECTURE.md`.
+État au lot 3 (26/11/2026). Ce document décrit qui parle à qui, dans quel ordre et avec quels objets. Le format de ces objets est dans `PROTOCOL.md` ; les composants sont décrits dans `ARCHITECTURE.md`.
 
 Chaque flux porte son état :
 
@@ -12,11 +12,11 @@ Chaque flux porte son état :
 |---|---|
 | 1. Signer un objet dans le navigateur | Prouvé au lot 0 (bibliothèque partagée) ; écrans au lot 5 |
 | 2. Vérifier un objet signé | Prouvé au lot 0 dans les trois langages |
-| 3. Signer et diffuser une transaction Ethereum | Prouvé au lot 0 (couche Ethereum) et au lot 2 (HSM simulé) ; passerelle au lot 3 |
+| 3. Signer et diffuser une transaction Ethereum | Prouvé aux lots 0, 2 et 3 : nœud, HSM simulé et passerelle réels |
 | 4. Publier une version de configuration | Règles codées au lot 1 ; échanges prévus (lots 3, 4, 6) |
 | 5. Enrôler une personne, se connecter | Prévu (lots 4, 5) |
 | 6. Transaction de bout en bout | Règles codées au lot 1 ; échanges prévus (lots 2 à 5) |
-| 7. Contrôles de la passerelle | Contrôles 2 à 8 codés au lot 1 ; les autres prévus (lot 3) |
+| 7. Contrôles de la passerelle | Prouvé au lot 3 |
 | 8. Preuves croisées du lot 0 | Prouvé au lot 0 |
 | 9. Les règles, événement par événement | Prouvé au lot 1 |
 
@@ -290,7 +290,7 @@ Les quatre premiers états se déduisent des objets signés (`TransactionRules.p
 
 ## 7. Contrôles de la passerelle
 
-*Contrôles 2 à 8 codés au lot 1 (`TransactionRules.verifyDossier`) ; contrôles 0, 1 et 9 à 13 prévus (lot 3).* Repris du plan, dans l'ordre. Chaque refus a son propre code.
+*Prouvé au lot 3 (`ExecutionService`, `GatewayIT`, `tools/tests/test_gateway.py`).* Repris du plan, dans l'ordre. Chaque refus a son propre code.
 
 | # | Contrôle |
 |---|---|
@@ -309,15 +309,79 @@ Les quatre premiers états se déduisent des objets signés (`TransactionRules.p
 | 12 | Enregistrement de la transaction signée, puis diffusion |
 | 13 | Journal : un code de refus unique par issue |
 
-Où en est chaque contrôle :
+Où chaque contrôle est codé, et ce qu'il refuse :
 
-| Contrôles | État |
+| Contrôles | Code | Refus |
+|---|---|---|
+| 0 | `AccessFilter`, `StrictBody`, puis la lecture du protocole | `GW_UNAUTHORIZED`, `GW_REQUEST_INVALID`, `GW_REQUEST_TOO_LARGE`, `ENV_*`, `OBJ_*` |
+| 1 | `ExecutionService.submit` | Aucun : l'exécution enregistrée est rendue |
+| 2 à 8 | `TransactionRules.verifyDossier` | `TX_*` (`PROTOCOL.md`, section 7.3) |
+| 4, pour le point d'accès | `ExecutionService.reserve` | `GW_NETWORK_NOT_CONFIGURED`, `GW_CHAIN_MISMATCH` |
+| 9 | `ExecutionService.reserve` | `GW_FEE_ABOVE_CAP`, `GW_INSUFFICIENT_BALANCE` |
+| 10 | `ExecutionService.reserve`, sous le verrou du compte | `GW_EXECUTION_PENDING` |
+| 11 | `ExecutionService.sign`, `SignatureAssembler` | `GW_HSM_UNAVAILABLE` (à réessayer), `GW_HSM_KEY_UNKNOWN`, `GW_SIGNATURE_MISMATCH` |
+| 12 | `ExecutionService.sign` (enregistrement), `broadcast` | `GW_NODE_UNAVAILABLE` (à réessayer), `GW_BROADCAST_REFUSED` |
+| 13 | `GatewayJournal` | — |
+
+### Vie d'une exécution
+
+```mermaid
+stateDiagram-v2
+    state "RESERVED : nonce réservé" as reserved
+    state "SIGNED : transaction signée enregistrée" as signed
+    state "BROADCAST : acceptée par le nœud" as broadcast
+    state "CONFIRMED" as confirmed
+    state "FAILED" as failed
+    state "ABORTED" as aborted
+
+    [*] --> reserved: contrôles 0 à 10 passés
+    reserved --> signed: le HSM a signé, l'adresse est la bonne
+    reserved --> reserved: HSM injoignable, on réessaiera
+    reserved --> aborted: signature d'une autre clé
+    signed --> broadcast: le nœud tient la transaction
+    signed --> signed: nœud injoignable, on réessaiera
+    signed --> aborted: le nœud la refuse
+    broadcast --> broadcast: remplacement, mêmes nonce et montant
+    broadcast --> confirmed: reçu positif
+    broadcast --> failed: reçu négatif
+    confirmed --> [*]
+    failed --> [*]
+    aborted --> [*]
+```
+
+Chaque flèche est une écriture en base faite **avant** l'action suivante. Après un arrêt, même brutal, la passerelle relit l'état et repart de là :
+
+| Arrêt survenu… | Au redémarrage |
 |---|---|
-| 0 | Lecture stricte et type de chaque objet : codés (lots 0 et 1). Authentification de l'appelant et bornes de taille de la requête : lot 3 |
-| 1 | Lot 3 : demande une base |
-| 2 à 8 | Codés au lot 1 ; le détail règle par règle, avec les codes, est dans `PROTOCOL.md`, section 7.3 |
-| 9, 10, 12, 13 | Lot 3 : demandent le nœud, une base et un journal |
-| 11 | Noyau prouvé au lot 0 (flux 3) ; appel du HSM réel au lot 3 |
+| avant la réservation | Rien n'est enregistré ; le dossier sera représenté |
+| après la réservation, avant la signature | Elle refait signer le même condensat ; le HSM, déterministe, rend la même signature |
+| après l'enregistrement de la transaction signée, avant la diffusion | Elle diffuse la transaction enregistrée |
+| après la diffusion | Si le nœud connaît déjà la transaction, elle le constate ; puis elle attend le reçu |
+
+Dans tous les cas, un seul nonce, une seule transaction, un seul transfert.
+
+### Deux dossiers en même temps
+
+```mermaid
+sequenceDiagram
+    participant A as Dossier A
+    participant B as Dossier B (même compte)
+    participant GW as Passerelle
+    participant DB as Base (verrou du compte)
+
+    A->>GW: présentation
+    B->>GW: présentation
+    GW->>DB: A prend le verrou
+    GW->>DB: B attend le verrou
+    GW->>DB: A : aucune exécution en cours, nonce réservé, enregistrée
+    DB-->>GW: verrou rendu à B
+    GW->>DB: B : une exécution est en cours
+    GW-->>B: 409 GW_EXECUTION_PENDING, rien d'enregistré
+    GW-->>A: 200, exécution en cours
+    Note over B,GW: B sera représenté quand A sera minée
+```
+
+Le même dossier présenté deux fois en même temps ne donne qu'une exécution : le second appel, une fois le verrou obtenu, trouve celle que le premier vient d'enregistrer.
 
 ## 8. Preuves croisées du lot 0
 

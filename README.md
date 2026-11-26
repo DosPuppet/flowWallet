@@ -19,7 +19,9 @@ Réseau local ou de test uniquement. Le HSM est simulé.
 
 - **Lot 2** (26/11/2026) : HSM simulé — créer une clé, lire une clé publique, signer un condensat ; clés chiffrées au repos, journal chaîné, jeton exigé, ni export ni import ni suppression.
 
-Les serveurs n'appliquent pas encore les règles : la passerelle, le serveur de workflows et les écrans viennent aux lots 3 à 7.
+- **Lot 3** (26/11/2026) : passerelle de signature — elle revérifie tout le dossier, construit la transaction, la fait signer par le HSM et la diffuse ; exécutions enregistrées étape par étape et reprises après un arrêt brutal ; base PostgreSQL embarquée.
+
+Le serveur de workflows et les écrans viennent aux lots 4 à 7.
 
 ## Où lire quoi
 

@@ -1,6 +1,6 @@
 # Architecture du code
 
-État au lot 2 (26/11/2026). Ce document dit où se trouve chaque chose dans le dépôt, comment les modules dépendent les uns des autres et quelles conventions suit le code. Les composants vus de l'extérieur sont dans `ARCHITECTURE.md`.
+État au lot 3 (26/11/2026). Ce document dit où se trouve chaque chose dans le dépôt, comment les modules dépendent les uns des autres et quelles conventions suit le code. Les composants vus de l'extérieur sont dans `ARCHITECTURE.md`.
 
 ## 1. Arborescence
 
@@ -14,7 +14,7 @@ flowWallet/
   protocol/
     schemas/              schémas JSON des objets signés
     vectors/              vecteurs de test communs aux trois langages
-  backend/                Java : un projet Maven à sept modules, avec wrapper
+  backend/                Java : un projet Maven à huit modules, avec wrapper
   frontend/               TypeScript : un espace de travail Angular à trois projets
   tools/                  Python : implémentation indépendante, vecteurs, tests croisés
   var/                    données locales ; hors git
@@ -40,6 +40,9 @@ flowchart BT
     GW --> CE
     GW --> HA
     HS["hsm-simulator<br/>(BouncyCastle)"] --> HA
+    SS["service-support<br/>(base locale, requêtes, refus)"] --> CP
+    GW --> SS
+    WS --> SS
     CE -.->|"tests"| CP
     CE -.->|"tests"| HA
 ```
@@ -135,13 +138,42 @@ Tests : `Secp256k1Test` (référence eth-account), `EncryptedKeyStoreTest`, `Jou
 
 Réglages : `src/main/resources/application.properties` ; les secrets viennent des variables d'environnement `HSM_ACCESS_TOKEN` et `HSM_MASTER_KEY`.
 
-**`signing-gateway`**, **`workflow-server`** — paquets `io.flowwallet.gateway`, `io.flowwallet.workflow`
+**`service-support`** — paquet `io.flowwallet.support` (lot 3)
 
 | Classe | Rôle |
 |---|---|
-| `…Application` | Point d'entrée Spring Boot |
-| `StatusController` | `GET <préfixe>/status` |
-| `…ApplicationTest` | Le service démarre sur un port libre et répond |
+| `LocalDatabaseConfiguration` | PostgreSQL embarqué du service : lancé et arrêté avec lui ; arrête celui qu'un lancement tué brutalement aurait laissé |
+| `StrictBody` | Corps de requête lu en JSON strict, membre par membre ; enveloppes en base64url |
+| `ApiException`, `RefusalHandler` | Refus avec statut et code ; réponse `{"error":"CODE"}` ; un refus du protocole donne 422 |
+| `Tokens` | Lecture de l'en-tête `Authorization`, comparaison en temps constant, tirage |
+
+**`signing-gateway`** — paquet `io.flowwallet.gateway` (lot 3)
+
+| Classe | Rôle |
+|---|---|
+| `SigningGatewayApplication`, `StatusController` | Point d'entrée ; point d'état |
+| `GatewayProperties`, `GatewayConfiguration` | Réglages (ancre, jetons, HSM, nœuds) ; assemblage |
+| `AccessFilter` | Contrôle 0 : jeton exigé hors des trois lectures publiques ; taille des requêtes bornée |
+| `GatewayController` | Interface HTTP : configuration, clés, soldes, exécutions, journal |
+| `ConfigStore` | La chaîne de configuration : publication, relecture et revérification au démarrage, contrôle des adresses de comptes auprès du HSM |
+| `ExecutionService` | Le chemin de signature : contrôles 1 à 12, reprise (`advance`, `resumeAll`), remplacement |
+| `ExecutionResumer` | Reprise périodique des exécutions en cours |
+| `Execution`, `ExecutionRepository` | Exécution, ses tentatives, ses états ; accès à la base, verrou du compte |
+| `GatewayJournal` | Contrôle 13 : une ligne par issue |
+| `HttpHsmClient` | Le contrat `HsmClient` à travers HTTP ; seul code de production qui détient le jeton du HSM |
+| `NodeRegistry` | Points d'accès JSON-RPC par réseau |
+| `GatewayCodes` | Codes de refus `GW_*` |
+
+Le sens des appels : `GatewayController` → `ConfigStore`, `ExecutionService` → `TransactionRules` (custody-rules), `ExecutionRepository`, `HsmClient`, `NodeRegistry` → `EvmRpc` (chain-evm). Schéma de la base : `src/main/resources/db/migration/V1__gateway.sql`.
+
+Tests : `GatewayIT` — le service entier à travers HTTP, avec PostgreSQL embarqué, nœud anvil réel et HSM de test (`TestHsm`) ; il rejoue tous les dossiers de `transactions.json` et éprouve chaque contrôle propre à la passerelle.
+
+**`workflow-server`** — paquet `io.flowwallet.workflow`
+
+| Classe | Rôle |
+|---|---|
+| `WorkflowServerApplication` | Point d'entrée Spring Boot |
+| `StatusController` | `GET /api/status` |
 
 Réglages : `src/main/resources/application.properties` (adresse d'écoute `127.0.0.1`, port).
 
@@ -213,11 +245,14 @@ Elle ne fait partie d'aucune application et n'est servie que par les tests (`too
 | `proof/java_tool.py` | Compile et appelle `ProofTool` (Java) |
 | `proof/chromium.py` | Construit, sert et pilote la page de preuve (Playwright) |
 | `proof/hsm.py` | Construit le HSM simulé, le lance comme un vrai processus sur un port libre, l'appelle |
+| `proof/stack.py` | Lance nœud anvil, HSM simulé et passerelle comme de vrais processus ; relais JSON-RPC qui peut retenir la diffusion |
+| `proof/scenario.py` | Le scénario de démonstration, construit et signé à l'instant courant |
 | `tests/conftest.py` | Fixtures : vecteurs, outil Java, Chromium |
 | `tests/test_vectors_python.py` | Vecteurs communs rejoués en Python |
 | `tests/test_proof_browser.py` | Vecteurs communs rejoués dans Chromium |
 | `tests/test_proof_cross.py` | Preuves croisées sur signatures fraîches |
 | `tests/test_hsm_simulator.py` | Le HSM simulé de l'extérieur : signature vérifiée par eth-account, refus sans jeton, redémarrage, refus de démarrer |
+| `tests/test_gateway.py` | La passerelle de l'extérieur : transfert sur le nœud local, arrêt brutal puis reprise, envois simultanés |
 | `tests/test_schemas.py` | Schémas JSON contre les vecteurs ; accord entre les schémas et le lecteur d'objets Java |
 | `tests/test_vectors_reproducible.py` | Les fichiers de vecteurs sont ceux que les producteurs écrivent |
 | `requirements.txt`, `pytest.ini` | Dépendances et réglages de pytest |

@@ -64,6 +64,11 @@ public final class EvmRpc implements AutoCloseable {
         return web3j.ethGetTransactionReceipt(transactionHash).send().getTransactionReceipt();
     }
 
+    /** Vrai si le nœud connaît cette transaction, minée ou encore en attente. */
+    public boolean knows(String transactionHash) throws IOException {
+        return web3j.ethGetTransactionByHash(transactionHash).send().getTransaction().isPresent();
+    }
+
     @Override
     public void close() {
         web3j.shutdown();

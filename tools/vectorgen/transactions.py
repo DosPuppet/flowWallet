@@ -91,7 +91,10 @@ def document(keys: dict) -> dict:
     def chain(name: str, mutate_v2=None, v2: bool = False) -> Chain:
         """Chaîne nommée : version 0, version de test, et au besoin une version 2 modifiée."""
         if name not in chains:
-            built = Chain(world, f"tx:{name}").add_rich()
+            # Même version initiale et même version 1 pour toutes les chaînes : elles ont donc la même
+            # ancre, et ne diffèrent que par leur version 2. Une passerelle réglée sur cette ancre
+            # peut ainsi les rejouer toutes.
+            built = Chain(world, "tx").add_rich()
             if mutate_v2 or v2:
                 built.add_rich(mutate_v2)
             chains[name] = built

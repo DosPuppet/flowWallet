@@ -70,6 +70,33 @@ public final class ConfigChain {
      * @throws ProtocolException avec le code de la première règle enfreinte
      */
     public ConfigChain append(byte[] configEnvelope, List<byte[]> approvalEnvelopes) throws ProtocolException {
+        ConfigVersion next = checkNext(configEnvelope);
+        Set<String> approvers = new HashSet<>();
+        for (byte[] approvalEnvelope : approvalEnvelopes) {
+            ConfigApproval approval = checkApproval(next, approvalEnvelope);
+            if (!approvers.add(approval.signer())) {
+                throw new ProtocolException(ErrorCode.CFG_APPROVAL_DUPLICATE, approval.signer());
+            }
+        }
+        if (approvers.size() < head().adminQuorum()) {
+            throw new ProtocolException(ErrorCode.CFG_QUORUM_NOT_MET);
+        }
+
+        List<ConfigVersion> extended = new ArrayList<>(versions);
+        extended.add(next);
+        return new ConfigChain(extended);
+    }
+
+    /**
+     * Contrôle une version proposée pour suivre la version courante, sans ses approbations :
+     * numéro d'ordre, version précédente, auteur, signatures, règles de publication.
+     *
+     * <p>Le serveur de workflows s'en sert quand un administrateur fige un brouillon : la version
+     * est jugée avant d'être soumise à l'approbation des autres.
+     *
+     * @throws ProtocolException avec le code de la première règle enfreinte
+     */
+    public ConfigVersion checkNext(byte[] configEnvelope) throws ProtocolException {
         ConfigVersion head = head();
         Opened<ConfigVersion> opened = SignedObjects.open(configEnvelope, CONFIG, ConfigVersion.class);
         ConfigVersion next = opened.object();
@@ -84,30 +111,31 @@ public final class ConfigChain {
                 .orElseThrow(() -> new ProtocolException(ErrorCode.CFG_AUTHOR_NOT_ADMIN, next.signer()));
         opened.verifySignatures(author.keys());
         ConfigRules.check(next);
+        return next;
+    }
 
-        Set<String> approvers = new HashSet<>();
-        for (byte[] approvalEnvelope : approvalEnvelopes) {
-            Opened<ConfigApproval> approval = SignedObjects.open(approvalEnvelope, APPROVAL, ConfigApproval.class);
-            if (!approval.object().config().equals(next.hash())) {
-                throw new ProtocolException(ErrorCode.CFG_APPROVAL_WRONG_CONFIG);
-            }
-            if (approval.object().seq() != next.seq()) {
-                throw new ProtocolException(ErrorCode.CFG_APPROVAL_WRONG_SEQ);
-            }
-            Person approver = head.admin(approval.object().signer()).orElseThrow(
-                    () -> new ProtocolException(ErrorCode.CFG_APPROVAL_NOT_ADMIN, approval.object().signer()));
-            approval.verifySignatures(approver.keys());
-            if (!approvers.add(approver.id())) {
-                throw new ProtocolException(ErrorCode.CFG_APPROVAL_DUPLICATE, approver.id());
-            }
+    /**
+     * Contrôle une approbation d'une version proposée : elle cite la version et son numéro, et
+     * elle est signée par un administrateur de la version courante.
+     *
+     * <p>Ne dit pas si cet administrateur a déjà approuvé : c'est à l'appelant de ne compter
+     * chaque administrateur qu'une fois.
+     *
+     * @param next version rendue par {@link #checkNext}
+     * @throws ProtocolException avec le code de la première règle enfreinte
+     */
+    public ConfigApproval checkApproval(ConfigVersion next, byte[] approvalEnvelope) throws ProtocolException {
+        Opened<ConfigApproval> approval = SignedObjects.open(approvalEnvelope, APPROVAL, ConfigApproval.class);
+        if (!approval.object().config().equals(next.hash())) {
+            throw new ProtocolException(ErrorCode.CFG_APPROVAL_WRONG_CONFIG);
         }
-        if (approvers.size() < head.adminQuorum()) {
-            throw new ProtocolException(ErrorCode.CFG_QUORUM_NOT_MET);
+        if (approval.object().seq() != next.seq()) {
+            throw new ProtocolException(ErrorCode.CFG_APPROVAL_WRONG_SEQ);
         }
-
-        List<ConfigVersion> extended = new ArrayList<>(versions);
-        extended.add(next);
-        return new ConfigChain(extended);
+        Person approver = head().admin(approval.object().signer()).orElseThrow(
+                () -> new ProtocolException(ErrorCode.CFG_APPROVAL_NOT_ADMIN, approval.object().signer()));
+        approval.verifySignatures(approver.keys());
+        return approval.object();
     }
 
     /** La version courante : la dernière de la chaîne. */

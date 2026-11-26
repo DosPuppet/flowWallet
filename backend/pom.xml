@@ -28,6 +28,7 @@
     <module>custody-rules</module>
     <module>hsm-api</module>
     <module>chain-evm</module>
+    <module>service-support</module>
     <module>hsm-simulator</module>
     <module>signing-gateway</module>
     <module>workflow-server</module>
@@ -41,6 +42,9 @@
     <web3j.version>6.0.0</web3j.version>
     <!-- Même version que celle tirée par web3j 6.0.0 : une seule version de BouncyCastle dans le backend. -->
     <bouncycastle.version>1.80</bouncycastle.version>
+    <!-- PostgreSQL embarqué de la version locale : voir docs/DECISIONS.md (lot 0, décision 3.7 ; lot 3). -->
+    <embedded-postgres.version>2.2.3</embedded-postgres.version>
+    <embedded-postgres-binaries.version>17.12.0</embedded-postgres-binaries.version>
     <!-- JOSE : uniquement dans les tests de custody-protocol. -->
     <nimbus-jose-jwt.version>10.10</nimbus-jose-jwt.version>
   </properties>
@@ -67,6 +71,23 @@
         <groupId>io.flowwallet</groupId>
         <artifactId>hsm-api</artifactId>
         <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.flowwallet</groupId>
+        <artifactId>service-support</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.zonky.test</groupId>
+        <artifactId>embedded-postgres</artifactId>
+        <version>${embedded-postgres.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.zonky.test.postgres</groupId>
+        <artifactId>embedded-postgres-binaries-bom</artifactId>
+        <version>${embedded-postgres-binaries.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
       </dependency>
 
       <!-- Bibliothèques hors Spring Boot -->

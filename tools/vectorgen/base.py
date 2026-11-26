@@ -43,6 +43,29 @@ DEMO_ACCOUNT_ADDRESS = "0x00000000000000000000000000000000000f10a7"
 DEMO_RECIPIENT = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8"
 
 
+ACCOUNT_KEY_REFS = ("hsm-key-1", "hsm-key-2", "hsm-key-3")
+
+
+def account_keys() -> dict:
+    """Clés secp256k1 des comptes de test, par référence dans le HSM.
+
+    Elles sont dérivées d'un texte public : n'importe qui peut les recalculer. Elles ne servent
+    qu'à donner aux comptes des vecteurs une adresse que le HSM de test sait signer.
+    """
+    from eth_account import Account
+
+    keys = {}
+    for key_ref in ACCOUNT_KEY_REFS:
+        private_key = hashlib.sha256(f"flowWallet account key {key_ref}".encode()).digest()
+        account = Account.from_key(private_key)
+        keys[key_ref] = {
+            "privateKey": private_key.hex(),
+            "publicKey": "04" + account._key_obj.public_key.to_bytes().hex(),
+            "address": account.address.lower(),
+        }
+    return keys
+
+
 def fixed_id(name: str) -> str:
     """Identifiant d'objet stable d'une génération à l'autre."""
     return b64.encode(hashlib.sha256(name.encode()).digest()[:16])
@@ -66,6 +89,7 @@ def load_or_create_keys() -> dict:
                 serialization.NoEncryption(),
             )
             stored["personas"][persona] = envelope.public_entry(key) | {"pkcs8": b64.encode(pkcs8)}
+    stored["accounts"] = account_keys()
     path.write_text(json.dumps(stored, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return stored
 

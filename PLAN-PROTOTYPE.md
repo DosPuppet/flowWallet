@@ -160,6 +160,7 @@ flowWallet/
     hsm-simulator/        /hsm/v1/keys, /keys/{ref}/public, /keys/{ref}/sign
     signing-gateway/      /gateway/v1/keys, /config-versions, /config/head, /executions, /accounts/{adresse}/balance
     workflow-server/      /api/bootstrap, /auth, /enrolments, /config/drafts, /tasks, /transactions, /audit
+    service-support/      base locale, lecture stricte des requêtes, refus : commun aux deux serveurs
   frontend/               un espace de travail Angular
     projects/shared/      crypto (coffre de clés, Signer, enveloppe), protocole (types), composants communs
     projects/wallet/
@@ -243,4 +244,5 @@ Déjà vérifié à l'installation : JDK 25 complet, Angular CLI 22.3.0, nœud l
 - Documentation ajoutée à la demande du 26/11/2026 : `docs/ARCHITECTURE.md`, `docs/FLUX.md`, `docs/CODE.md`.
 - **Lot 1 terminé.** Objets et contrôle de leur forme ; chaîne de configuration, règles de publication, règles d'une transaction et vérification du dossier dans `custody-rules`. Un vecteur au moins et un code de refus par règle (272 vecteurs, 62 codes) ; vecteurs construits par l'outillage Python, indépendant du code Java. L'annulation par le créateur est devenue un objet signé (`docs/DECISIONS.md`, lot 1).
 - **Lot 2 terminé.** HSM simulé : les trois opérations à travers HTTP, clés chiffrées au repos sous une clé maîtresse, journal chaîné écrit avant chaque résultat, jeton exigé sur tout sauf le point d'état. Aucune opération d'export, d'import ou de suppression ; tout appel sans jeton est refusé et consigné (`docs/DECISIONS.md`, lot 2 ; interface dans `docs/API.md`).
-- Dépôt git : lots 0 à 2 commités sur `main`. Le lot 3 démarre à votre signal.
+- **Lot 3 terminé**, sauf l'essai manuel sur Sepolia. Passerelle : contrôles 0 à 13, exécutions reprenables après un arrêt brutal, une exécution à la fois par compte, remplacement d'une transaction bloquée, soldes. Un script Python monte un dossier et obtient un transfert sur le nœud local, à travers le HSM simulé et la passerelle lancés comme de vrais processus (`docs/DECISIONS.md`, lot 3 ; interface dans `docs/API.md`).
+- Dépôt git : lots 0 à 2 commités sur `main`.

@@ -202,3 +202,72 @@ Aucun. `docs/API.md` est ajouté pour décrire les interfaces HTTP au fur et à 
 
 - Où ranger le jeton et la clé maîtresse en local : au lot 7, avec le lancement en une commande (`var/`, hors git).
 - Sauvegarde du magasin de clés et rotation des secrets : hors du prototype ; à traiter avec le HSM cible.
+
+## Lot 3 — 26/11/2026
+
+### 1. Versions
+
+| Élément | Version | Remarque |
+|---|---|---|
+| PostgreSQL embarqué (`io.zonky.test:embedded-postgres`) | 2.2.3 | Lance un vrai PostgreSQL depuis le service, sans installation ni Docker |
+| Binaires PostgreSQL | 17.12.0 | Fixés par `embedded-postgres-binaries-bom` ; c'était la question laissée par la décision 3.7 du lot 0 |
+| Flyway, pilote PostgreSQL, HikariCP | 12.11.0, 42.7.14, 7.1.0 | Gérés par Spring Boot 4.2.0 |
+
+Accès aux données par `JdbcClient` et SQL écrit à la main : pas d'ORM.
+
+### 2. Choix faits en cours de lot
+
+**2.1 — Un module `service-support`** porte ce que la passerelle et le serveur de workflows ont en commun : base locale, lecture stricte des requêtes, traduction des refus, jetons. Il ne contient rien qui touche au HSM ou à la blockchain, et le serveur de workflows peut donc en dépendre.
+
+**2.2 — Chaque service lance son propre PostgreSQL embarqué**, dont les données restent dans son dossier (`var/gateway/pg`). La base de la passerelle est ainsi un autre serveur PostgreSQL que celle du serveur de workflows. Si le service est tué brutalement, son PostgreSQL lui survit ; au lancement suivant, le service le retrouve par `postmaster.pid`, vérifie qu'il s'agit bien d'un PostgreSQL et l'arrête avant de démarrer le sien. Sans le réglage `flowwallet.database.data-dir`, le service utilise la source de données Spring habituelle : ce sera le cas au déploiement.
+
+**2.3 — Les requêtes sont lues en JSON strict, à la main** (`StrictBody`), pas par le convertisseur automatique de Spring : elles portent des enveloppes signées, et la lecture doit être celle du protocole. Les enveloppes y voyagent en base64url de leurs octets.
+
+**2.4 — Trois lectures publiques** : point d'état, version courante, chaîne entière. Le plan veut que les deux applications lisent la version courante auprès de la passerelle elle-même. Tout le reste exige le jeton du serveur de workflows.
+
+**2.5 — La passerelle contrôle que l'adresse d'un compte est celle de sa clé dans le HSM**, à la publication de chaque version. Le plan ne le citait pas. Sans ce contrôle, une version approuvée pourrait donner à un compte une adresse que le HSM ne sait pas signer, ou l'adresse d'une clé tenue ailleurs ; les fonds versés sur ce compte échapperaient au dispositif.
+
+**2.6 — États d'une exécution** : `RESERVED` → `SIGNED` → `BROADCAST` → `CONFIRMED` ou `FAILED` ; `ABORTED` si elle n'atteint pas la chaîne. Chaque étape est enregistrée avant la suivante ; une même fonction (`advance`) sert à la première exécution et à la reprise.
+
+**2.7 — Reprise sans crochet de test.** La reprise après un arrêt brutal entre l'enregistrement et la diffusion est prouvée de l'extérieur : un relais JSON-RPC, placé par le test entre la passerelle et le nœud, retient la requête de diffusion ; le test tue alors la passerelle (`SIGKILL`), la relance sur la même base, et constate un seul transfert. Le code de production ne contient aucun point d'arrêt.
+
+**2.8 — Le HSM signe de façon déterministe**, donc la reprise d'une exécution `RESERVED` refait signer le même condensat et obtient la même signature : jamais deux transactions différentes pour un même nonce.
+
+**2.9 — Une intention abandonnée est morte.** Une exécution `ABORTED` reste enregistrée : représenter le dossier la rend telle quelle. L'utilisateur recrée une intention. En revanche un refus *avant* réservation (frais, solde, compte occupé) n'enregistre rien : le même dossier reste présentable.
+
+**2.10 — Frais** : pourboire = le réglage `gateway.priority-fee-wei`, borné par le plafond de la configuration ; prix maximal = deux fois les frais de base du dernier bloc, plus le pourboire. Au-dessus du plafond de la version **courante** : `GW_FEE_ABOVE_CAP`.
+
+**2.11 — Remplacement** d'une transaction bloquée : même nonce, mêmes destinataire et montant, frais relevés d'un huitième au moins (ce qu'exige le réseau), toujours sous les plafonds. Il ne demande aucune nouvelle autorisation, puisqu'il exécute la même intention. Il est déclenché par le porteur du jeton (le serveur de workflows).
+
+**2.12 — Une exécution à la fois par compte**, sous un verrou PostgreSQL (`pg_advisory_xact_lock`) : le nonce est lu au nœud et réservé dans la même transaction de base de données.
+
+**2.13 — Les vecteurs de transaction partagent une même ancre**, et leurs comptes ont l'adresse de clés de test connues (`keys.json`, « accounts »). La passerelle peut ainsi rejouer, à travers son interface HTTP, tous les dossiers des vecteurs du lot 1.
+
+**2.14 — Le connecteur HTTP du HSM** (`HttpHsmClient`) est dans la passerelle : c'est le seul code de production qui détient le jeton du HSM.
+
+### 3. Critère d'acceptation du lot
+
+| Critère du plan | Tenu par |
+|---|---|
+| Les contrôles 0 à 13 | `GatewayIT` : les 68 dossiers des vecteurs rejoués à travers HTTP sur 14 chaînes (contrôles 2 à 8), et un test par contrôle propre à la passerelle (0, 1, 9, 10, 11, 12, 13) |
+| Un script Python monte un dossier et obtient un transfert sur le nœud local | `tools/tests/test_gateway.py` : nœud anvil, HSM simulé et passerelle lancés comme de vrais processus |
+| Arrêt brutal entre enregistrement et diffusion, puis reprise | Même fichier (décision 2.7) : un seul transfert, un seul nonce, un seul condensat signé |
+| Deux envois simultanés | Même fichier : deux dossiers différents du même compte (un passe, l'autre reçoit `GW_EXECUTION_PENDING` puis passe) ; le même dossier quatre fois en même temps (un seul transfert) |
+| Remplacement d'une transaction bloquée | `GatewayIT` : minage coupé, remplacement, une seule des deux transactions minée ; plafonds respectés |
+| Soldes | `GatewayIT` |
+| Sepolia : essai manuel | **Non fait** : il demande un point d'accès et de l'ETH de test (voir « Ce dont j'ai besoin de votre part » dans le plan). La marche à suivre est dans `EXPLOITATION.md` |
+
+### 4. Écarts par rapport au plan
+
+| Écart | Raison |
+|---|---|
+| Module `service-support`, absent de l'arborescence du plan | Décision 2.1 |
+| `GET /gateway/v1/journal` et `POST /gateway/v1/executions/{empreinte}/replacement`, absents de la liste du plan | Lecture du journal (contrôle 13) et remplacement d'une transaction bloquée |
+| Contrôle de l'adresse des comptes à la publication | Décision 2.5 |
+
+### 5. Questions ouvertes
+
+- Essai sur Sepolia : en attente d'un point d'accès et d'ETH de test.
+- Nombre de confirmations : une exécution est `CONFIRMED` dès le premier bloc. Suffisant sur le nœud local ; à régler pour un réseau public (réorganisations).
+- La base locale PostgreSQL accepte toute connexion venue du poste : en local, « accessible à elle seule » repose sur le fait que seul le service connaît son port et son dossier (limite 7).
+

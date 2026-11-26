@@ -16,13 +16,16 @@ import copy
 
 from custody import b64, envelope, objects
 
-from .base import DEMO_RECIPIENT, NAMES, T0, content_hash, fixed_id, private_key, pub
+from .base import DEMO_RECIPIENT, NAMES, T0, account_keys, content_hash, fixed_id, private_key, pub
 
 ADMINS = ("alice", "albert", "anna")
 USERS = ("bruno", "basile", "chloe", "clara", "david", "emma", "eric", "fanny", "felix")
-ACCOUNT_ADDRESS = "0x00000000000000000000000000000000000f10a7"
-FROZEN_ADDRESS = "0x00000000000000000000000000000000000f10a8"
-IDLE_ADDRESS = "0x00000000000000000000000000000000000f10a9"
+# Les adresses des comptes sont celles des clés de test du HSM (keys.json, « accounts ») : la
+# passerelle contrôle que l'adresse d'un compte est bien celle de sa clé.
+_ACCOUNTS = account_keys()
+ACCOUNT_ADDRESS = _ACCOUNTS["hsm-key-1"]["address"]
+FROZEN_ADDRESS = _ACCOUNTS["hsm-key-2"]["address"]
+IDLE_ADDRESS = _ACCOUNTS["hsm-key-3"]["address"]
 
 
 class World:
