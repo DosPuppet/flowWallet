@@ -1,0 +1,321 @@
+# Workflows, flux et échanges
+
+État au lot 0 (26/11/2026). Ce document décrit qui parle à qui, dans quel ordre et avec quels objets. Le format de ces objets est dans `PROTOCOL.md` ; les composants sont décrits dans `ARCHITECTURE.md`.
+
+Chaque flux porte son état :
+
+- **Prouvé au lot 0** : le flux existe dans le code et un test automatique le joue.
+- **Prévu (lot N)** : le flux est spécifié ici d'après le plan ; il sera codé au lot indiqué, et ce document sera mis à jour avec les adresses exactes de l'API.
+
+| Flux | État |
+|---|---|
+| 1. Signer un objet dans le navigateur | Prouvé au lot 0 (bibliothèque partagée) ; écrans au lot 5 |
+| 2. Vérifier un objet signé | Prouvé au lot 0 dans les trois langages |
+| 3. Signer et diffuser une transaction Ethereum | Prouvé au lot 0 (couche Ethereum, HSM de test) ; passerelle au lot 3 |
+| 4. Publier une version de configuration | Prévu (lots 1, 3, 4, 6) |
+| 5. Enrôler une personne, se connecter | Prévu (lots 4, 5) |
+| 6. Transaction de bout en bout | Prévu (lots 1 à 5) |
+| 7. Contrôles de la passerelle | Prévu (lot 3) |
+| 8. Preuves croisées du lot 0 | Prouvé au lot 0 |
+
+## 1. Signer un objet dans le navigateur
+
+Ce flux est le même pour tous les objets : intention, validation, rejet, ordre d'envoi, version de configuration, approbation, connexion.
+
+```mermaid
+sequenceDiagram
+    actor P as Personne
+    participant App as Application (wallet ou concepteur)
+    participant Lib as Bibliothèque partagée
+    participant WC as WebCrypto
+
+    App->>Lib: contenu à signer (objet)
+    Lib-->>App: octets exacts du contenu
+    App->>P: affiche ce qui va être signé
+    P->>App: mot de passe
+    App->>Lib: ouvrir la clé (fichier de clé chiffré, mot de passe)
+    Lib->>WC: dériver la clé de chiffrement (PBKDF2)
+    Lib->>WC: déchiffrer (AES-256-GCM)
+    Lib->>WC: importer la clé privée, non extractible
+    Lib-->>App: Signer
+    App->>Lib: signer les octets du contenu
+    Lib->>WC: signature ES256 de « en-tête protégé . contenu »
+    Lib-->>App: enveloppe signée
+    Note over App,Lib: la clé en clair n'existe que le temps de la signature
+```
+
+Trois points à retenir :
+
+- l'écran affiche les octets qui sont signés, pas une reconstruction ;
+- le mot de passe est demandé à chaque signature ;
+- l'enveloppe produite part telle quelle vers le serveur, qui la stocke telle quelle.
+
+Code : `signEnvelope`, `openKeyFile`, `WebCryptoSigner` dans `frontend/projects/shared/src/lib/crypto`.
+
+## 2. Vérifier un objet signé
+
+```mermaid
+flowchart TB
+    E["Enveloppe reçue (octets)"] --> P["Lecture : taille, forme,<br/>base64url, JSON strict,<br/>champs communs, en-têtes"]
+    P -->|"refus"| R1["Code ENV_… de la lecture"]
+    P --> K["L'appelant cherche dans la configuration<br/>les clés inscrites pour « signer »"]
+    K --> V["Vérification : type attendu,<br/>toutes les clés inscrites ont signé,<br/>aucune autre, signatures justes"]
+    V -->|"refus"| R2["Code ENV_… de la vérification"]
+    V --> O["Objet accepté :<br/>contenu, signataire, empreinte"]
+    O --> T["Règles propres au type<br/>(lot 1 : custody-rules)"]
+```
+
+La clé de vérification ne vient jamais de l'objet : elle vient de la configuration. Le détail et l'ordre des contrôles sont dans `PROTOCOL.md`, section 5.3.
+
+Le même objet est vérifié à trois endroits, avec trois implémentations qui s'accordent : dans le navigateur avant affichage, par le serveur de workflows à la réception, par la passerelle avant de faire signer.
+
+## 3. Signer et diffuser une transaction Ethereum
+
+C'est la fin du chemin : la passerelle a tout vérifié et passe à l'exécution.
+
+```mermaid
+sequenceDiagram
+    participant GW as Passerelle (chain-evm)
+    participant HSM as HSM
+    participant N as Nœud Ethereum
+
+    GW->>N: identifiant du réseau, nonce du compte, frais de base
+    N-->>GW: valeurs courantes
+    GW->>GW: construit le transfert EIP-1559 à partir de l'intention
+    GW->>GW: condensat = Keccak-256(0x02 || rlp(transaction))
+    GW->>HSM: signer le condensat avec la clé du compte
+    HSM-->>GW: signature brute r || s (64 octets)
+    GW->>GW: ramène s à sa forme basse
+    GW->>GW: cherche l'indice de récupération (0 ou 1)
+    GW->>GW: l'adresse retrouvée doit être celle du compte
+    GW->>N: transaction signée (eth_sendRawTransaction)
+    N-->>GW: identifiant de la transaction, puis reçu
+```
+
+Le HSM ne voit qu'un condensat de 32 octets : il ne sait rien d'Ethereum. C'est donc la passerelle qui calcule ce qu'Ethereum exige en plus d'une signature ECDSA ordinaire :
+
+- **forme basse de `s`** : `(r, s)` et `(r, n − s)` sont deux signatures valides ; Ethereum n'admet que celle dont `s` est dans la moitié basse ;
+- **indice de récupération** : il dit laquelle des deux clés publiques possibles a signé ; on le trouve en essayant 0 puis 1 ;
+- **contrôle de l'adresse** : si aucune des deux ne redonne l'adresse du compte, la signature n'est pas celle de ce compte et rien n'est diffusé.
+
+Prouvé au lot 0 :
+
+- `Eip1559VectorsTest` : la transaction assemblée est identique, à l'octet près, à celle que produit eth-account (Python) pour la même clé, que le HSM rende `s` en forme basse ou haute ;
+- `LocalNodeTransferIT` : un nœud local (anvil) accepte un transfert de 0,25 ETH signé par un HSM de test qui ne voit que le condensat ; les soldes et le nonce changent comme attendu ; une signature faite par une autre clé n'atteint jamais le nœud.
+
+Au lot 3, la passerelle ajoutera ce qui entoure ce noyau : verrou du compte, réservation du nonce, enregistrement de la transaction non signée puis signée avant diffusion, reprise après un arrêt brutal.
+
+## 4. Publier une version de configuration
+
+*Prévu (lots 1, 3, 4, 6).*
+
+```mermaid
+sequenceDiagram
+    actor A1 as Administrateur (auteur)
+    actor A2 as Autre administrateur
+    participant D as Concepteur
+    participant WS as Serveur de workflows
+    participant GW as Passerelle
+
+    A1->>D: modifie utilisateurs, groupes, comptes, workflows
+    D->>WS: brouillon (non signé, modifiable)
+    A1->>D: fige le brouillon
+    D->>D: version N+1 complète, signée par l'auteur (custody.config)
+    D->>WS: version signée
+    A1->>D: approuve
+    D->>WS: approbation signée (custody.config-approval)
+    A2->>D: relit ce qui est signé, approuve
+    D->>WS: approbation signée
+    WS->>GW: version N+1 et approbations
+    GW->>GW: rejoue toutes les règles de publication
+    GW-->>WS: acceptée : N+1 devient la version courante
+    D->>GW: lit la version courante (lecture seule)
+    GW-->>D: version N+1
+```
+
+- La version initiale (numéro 0) ne suit pas ce flux : son empreinte est inscrite à la main dans la configuration de la passerelle. C'est l'ancre de confiance.
+- Le quorum compté est celui des administrateurs **de la version N**, pas de la version qu'on publie.
+- La passerelle ne croit pas le serveur : elle revérifie tout (`PROTOCOL.md`, section 7.1).
+- Le wallet et le concepteur lisent la version courante auprès de la passerelle : le serveur de workflows ne peut pas les figer sur une ancienne version.
+
+## 5. Enrôler une personne, se connecter
+
+*Prévu (lots 4, 5). Le format de la demande d'enrôlement est provisoire.*
+
+```mermaid
+sequenceDiagram
+    actor U as Utilisateur
+    participant W as Wallet
+    participant WS as Serveur de workflows
+    actor A as Administrateurs
+
+    Note over U,W: Première connexion
+    U->>W: choisit un mot de passe
+    W->>W: crée la clé, la chiffre, la range dans le navigateur
+    W->>U: fichier de clé à conserver (export obligatoire)
+    W->>WS: demande d'enrôlement signée par la nouvelle clé
+    A->>WS: inscrivent la clé publique dans une nouvelle version (flux 4)
+
+    Note over U,W: Connexions suivantes
+    W->>WS: demande un défi
+    WS-->>W: défi aléatoire
+    U->>W: mot de passe
+    W->>W: signe la réponse (custody.login)
+    W->>WS: réponse signée
+    WS->>WS: vérifie avec la clé inscrite dans la version courante
+    WS-->>W: session ouverte
+```
+
+Une demande d'enrôlement n'inscrit rien : seule une version de configuration approuvée inscrit une clé. La réponse de connexion est un objet d'un type distinct, qui ne peut pas passer pour une validation.
+
+## 6. Transaction de bout en bout
+
+*Prévu (lots 1 à 5).* Exemple avec le workflow de démonstration : bruno crée (groupe A), chloé valide (groupe B, quorum 1), david et emma valident (groupe C, quorum 2), fanny envoie.
+
+```mermaid
+sequenceDiagram
+    actor B as bruno (créateur)
+    actor V as chloé, david, emma (valideurs)
+    actor F as fanny (expéditrice)
+    participant W as Wallet
+    participant WS as Serveur de workflows
+    participant GW as Passerelle
+    participant HSM as HSM
+    participant N as Nœud Ethereum
+
+    B->>W: nouveau transfert
+    W->>WS: intention signée
+    WS->>WS: transaction « En attente de validation (1/2) »
+    V->>W: chloé valide l'étape 1
+    W->>WS: validation signée (prev = [])
+    V->>W: david puis emma valident l'étape 2
+    W->>WS: validations signées (prev = validation de chloé)
+    WS->>WS: « Validée, prête à envoyer »
+    F->>W: envoie
+    W->>WS: ordre d'envoi signé (cite les validations de l'étape 2)
+    WS->>GW: dossier d'autorisation
+    GW->>GW: contrôles 0 à 10 (flux 7)
+    GW->>HSM: condensat à signer
+    HSM-->>GW: signature
+    GW->>N: transaction signée
+    N-->>GW: reçu
+    GW-->>WS: « Envoyée », puis « Confirmée »
+    WS-->>W: suivi
+```
+
+Le **dossier d'autorisation** réunit l'intention, toutes les validations retenues et l'ordre d'envoi, chacun dans son enveloppe signée. Le serveur de workflows le transmet ; il ne peut ni le compléter ni le corriger, puisqu'il n'a aucune clé.
+
+### États d'une transaction
+
+```mermaid
+stateDiagram-v2
+    state "Créée" as creee
+    state "En attente de validation (étape i/n)" as attente
+    state "Validée, prête à envoyer" as validee
+    state "Envoi en cours" as envoi
+    state "Envoyée" as envoyee
+    state "Confirmée" as confirmee
+    state "Échec" as echec
+    state "Rejetée" as rejetee
+    state "Annulée" as annulee
+    state "Expirée" as expiree
+
+    [*] --> creee
+    creee --> attente: intention reçue
+    attente --> validee: dernier quorum atteint
+    validee --> envoi: ordre d'envoi accepté par la passerelle
+    envoi --> envoyee: diffusée
+    envoyee --> confirmee: reçu positif
+    envoyee --> echec: reçu négatif
+    attente --> rejetee: rejet signé à l'étape en cours
+    attente --> annulee
+    validee --> annulee
+    attente --> expiree: date d'expiration passée
+    validee --> expiree: date d'expiration passée
+    confirmee --> [*]
+    echec --> [*]
+    rejetee --> [*]
+    annulee --> [*]
+    expiree --> [*]
+```
+
+Dans l'état « En attente de validation », le numéro d'étape avance chaque fois que le quorum de l'étape en cours est atteint ; la transaction passe à « Validée » quand celui de la dernière étape l'est.
+
+L'annulation n'a pas encore d'objet signé défini (`PROTOCOL.md`, section 12).
+
+## 7. Contrôles de la passerelle
+
+*Prévu (lot 3).* Repris du plan, dans l'ordre. Chaque refus a son propre code.
+
+| # | Contrôle |
+|---|---|
+| 0 | Appelant authentifié, tailles bornées, lecture stricte, type de chaque objet |
+| 1 | Intention déjà connue : rendre ou reprendre l'exécution enregistrée, sans rien réévaluer |
+| 2 | La version citée appartient à la chaîne enregistrée depuis l'ancre |
+| 3 | Intention : toutes les clés du signataire ont signé ; il est membre du groupe initiateur du workflow du compte ; expiration et durée de vie maximale respectées |
+| 4 | Compte actif, réseau autorisé et conforme à celui du point d'accès, montant positif, destinataire bien formé |
+| 5 | Pour chaque étape : exactement le quorum de validations, sur cette intention et cette étape, de membres du bon groupe, citant l'ensemble des validations de l'étape précédente |
+| 6 | Ordre d'envoi : cite la dernière étape, signé par un membre du groupe d'envoi, non expiré |
+| 7 | Créateur, valideurs et expéditeur tous distincts, par personne et par clé |
+| 8 | Compte, workflow, groupes et clés inchangés dans la version courante |
+| 9 | Frais et solde sous les plafonds ; au-dessus, refus avant toute réservation et l'ordre d'envoi reste réutilisable |
+| 10 | Verrou du compte, refus si une exécution est en attente, réservation du nonce, enregistrement de la transaction non signée |
+| 11 | Signature par le HSM ; `s` ramené à sa forme basse ; indice de récupération ; l'adresse retrouvée doit être celle du compte |
+| 12 | Enregistrement de la transaction signée, puis diffusion |
+| 13 | Journal : un code de refus unique par issue |
+
+Le lot 0 a déjà les briques des contrôles 0 (lecture stricte, type), 3 et 5 pour leur partie signature (toutes les clés ont signé), et 11 (flux 3).
+
+## 8. Preuves croisées du lot 0
+
+Le lot 0 devait prouver que les trois langages se comprennent avant d'écrire le reste.
+
+```mermaid
+flowchart LR
+    subgraph signe["Signe"]
+        PY1["Python<br/>(cryptography)"]
+        JV1["Java<br/>(JDK)"]
+        CH1["Chromium<br/>(WebCrypto, clé non extractible)"]
+    end
+    O(["Même contenu :<br/>l'intention de démonstration"])
+    subgraph verifie["Vérifie"]
+        PY2["Python"]
+        JV2["Java"]
+        CH2["Chromium"]
+    end
+    PY1 --> O
+    JV1 --> O
+    CH1 --> O
+    O --> PY2
+    O --> JV2
+    O --> CH2
+```
+
+| Preuve | Ce qui est joué | Test |
+|---|---|---|
+| Même objet signé et vérifié dans les trois langages | À chaque lancement, chacun signe le même contenu ; les trois vérifient chaque enveloppe (9 vérifications) et refusent toutes le même contenu modifié | `tools/tests/test_proof_cross.py` |
+| Mêmes résultats sur les vecteurs | 72 enveloppes, 76 textes JSON, 21 fichiers de clé : même issue et même code de refus partout | `EnvelopeVectorsTest`, `StrictJsonVectorsTest` (Java) ; `vectors.spec.ts` (TypeScript sous Node) ; `test_vectors_python.py` ; `test_proof_browser.py` (TypeScript dans Chromium) |
+| Fichier de clé lu des deux côtés | Écrit par Python, ouvert dans Chromium, et l'inverse ; la clé relue signe un objet que les trois langages vérifient ; un mauvais mot de passe est refusé des deux côtés | `tools/tests/test_proof_cross.py` |
+| L'enveloppe est un JWS standard | Une bibliothèque JOSE du commerce (Nimbus) vérifie les enveloppes valides et refuse un contenu modifié | `JoseCrossCheckTest` |
+| Transaction EIP-1559 avec signature externe | Flux 3 | `Eip1559VectorsTest`, `LocalNodeTransferIT` |
+
+```mermaid
+sequenceDiagram
+    participant T as pytest (tools/tests)
+    participant PY as Python (tools/custody)
+    participant JV as Java (ProofTool)
+    participant CH as Chromium (page de preuve)
+
+    T->>PY: signer le contenu
+    PY-->>T: enveloppe
+    T->>PY: vérifier
+    T->>JV: vérifier
+    T->>CH: vérifier
+    Note over T: puis la même chose avec Java, puis avec Chromium, comme signataire
+    T->>CH: créer un fichier de clé (mot de passe)
+    CH-->>T: fichier de clé
+    T->>PY: ouvrir le fichier, signer
+    PY-->>T: enveloppe
+    T->>JV: vérifier
+    T->>CH: vérifier
+```

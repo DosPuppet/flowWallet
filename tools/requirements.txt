@@ -1,0 +1,9 @@
+# Outils de test et d'outillage Python (installés dans ./.venv le 25/11/2026)
+pytest==9.2.0
+pytest-playwright==0.10.0
+playwright==1.65.2
+cryptography==50.0.2
+eth-account==0.14.0
+requests==2.34.2
+# Ajouté au lot 0 (26/11/2026) : contrôle des schémas de protocol/schemas/
+jsonschema==4.26.0

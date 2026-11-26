@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flowwallet:schema:common",
+  "title": "Définitions communes",
+  "description": "Formats élémentaires partagés par tous les objets du protocole (docs/PROTOCOL.md).",
+  "$defs": {
+    "hash": {
+      "description": "Empreinte SHA-256 en hexadécimal minuscule.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "objectId": {
+      "description": "Identifiant aléatoire d'un objet : 16 octets en base64url.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{21}[AQgw]$"
+    },
+    "entityId": {
+      "description": "Identifiant d'une personne, d'un groupe, d'un réseau, d'un compte ou d'un workflow.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "name": {
+      "description": "Libellé affiché.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "timestamp": {
+      "description": "Secondes depuis le 1er janvier 1970 (UTC).",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "base64url": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "decimal": {
+      "description": "Entier positif ou nul en chaîne décimale, sans zéro en tête.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,77})$"
+    },
+    "address": {
+      "description": "Adresse Ethereum en hexadécimal minuscule.",
+      "type": "string",
+      "pattern": "^0x[0-9a-f]{40}$"
+    },
+    "keyEntry": {
+      "description": "Clé publique inscrite pour une personne. Pour ES256 : point P-256 non compressé de 65 octets, en base64url.",
+      "type": "object",
+      "properties": {
+        "alg": {
+          "const": "ES256"
+        },
+        "pub": {
+          "type": "string",
+          "pattern": "^B[A-Za-z0-9_-]{86}$"
+        }
+      },
+      "required": [
+        "alg",
+        "pub"
+      ],
+      "additionalProperties": false
+    },
+    "keys": {
+      "description": "Clés d'une personne : toutes doivent signer ses objets.",
+      "type": "array",
+      "items": {
+        "$ref": "urn:flowwallet:schema:common#/$defs/keyEntry"
+      },
+      "minItems": 1,
+      "maxItems": 4
+    },
+    "signedContent": {
+      "description": "Champs communs à tous les contenus signés.",
+      "type": "object",
+      "properties": {
+        "typ": {
+          "type": "string",
+          "pattern": "^custody\\.[a-z][a-z0-9-]{0,39}$"
+        },
+        "v": {
+          "const": 1
+        },
+        "id": {
+          "$ref": "urn:flowwallet:schema:common#/$defs/objectId"
+        },
+        "signer": {
+          "$ref": "urn:flowwallet:schema:common#/$defs/entityId"
+        },
+        "iat": {
+          "$ref": "urn:flowwallet:schema:common#/$defs/timestamp"
+        }
+      },
+      "required": [
+        "typ",
+        "v",
+        "id",
+        "signer",
+        "iat"
+      ]
+    }
+  }
+}

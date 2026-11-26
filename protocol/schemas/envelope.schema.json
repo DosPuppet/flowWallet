@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flowwallet:schema:envelope",
+  "title": "Enveloppe signée",
+  "description": "JWS en sérialisation JSON générale (RFC 7515 §7.2.1), restreint : pas d'en-tête non protégé, une signature par clé du signataire.",
+  "type": "object",
+  "properties": {
+    "payload": {
+      "description": "Octets exacts du contenu signé, en base64url.",
+      "allOf": [
+        {
+          "$ref": "urn:flowwallet:schema:common#/$defs/base64url"
+        }
+      ]
+    },
+    "signatures": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "properties": {
+          "protected": {
+            "description": "En-tête protégé (voir protected-header), en base64url.",
+            "allOf": [
+              {
+                "$ref": "urn:flowwallet:schema:common#/$defs/base64url"
+              }
+            ]
+          },
+          "signature": {
+            "description": "Signature de ASCII(protected || '.' || payload), en base64url. ES256 : r || s, 64 octets.",
+            "allOf": [
+              {
+                "$ref": "urn:flowwallet:schema:common#/$defs/base64url"
+              }
+            ]
+          }
+        },
+        "required": [
+          "protected",
+          "signature"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "payload",
+    "signatures"
+  ],
+  "additionalProperties": false
+}

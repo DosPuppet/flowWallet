@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flowwallet:schema:login",
+  "title": "Connexion",
+  "description": "Réponse signée au défi du serveur de workflows.",
+  "allOf": [
+    {
+      "$ref": "urn:flowwallet:schema:common#/$defs/signedContent"
+    }
+  ],
+  "type": "object",
+  "properties": {
+    "typ": {
+      "const": "custody.login"
+    },
+    "aud": {
+      "description": "Adresse du serveur auquel la connexion est destinée.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "challenge": {
+      "description": "Défi rendu par le serveur.",
+      "allOf": [
+        {
+          "$ref": "urn:flowwallet:schema:common#/$defs/base64url"
+        }
+      ],
+      "maxLength": 86
+    },
+    "exp": {
+      "$ref": "urn:flowwallet:schema:common#/$defs/timestamp"
+    }
+  },
+  "required": [
+    "aud",
+    "challenge",
+    "exp"
+  ],
+  "unevaluatedProperties": false
+}

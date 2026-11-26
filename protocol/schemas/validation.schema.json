@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flowwallet:schema:validation",
+  "title": "Validation ou rejet",
+  "description": "Décision d'un valideur sur une étape. Les validations d'une étape citent toutes le même ensemble de validations de l'étape précédente.",
+  "allOf": [
+    {
+      "$ref": "urn:flowwallet:schema:common#/$defs/signedContent"
+    }
+  ],
+  "type": "object",
+  "properties": {
+    "typ": {
+      "const": "custody.validation"
+    },
+    "intent": {
+      "description": "Empreinte de l'intention.",
+      "allOf": [
+        {
+          "$ref": "urn:flowwallet:schema:common#/$defs/hash"
+        }
+      ]
+    },
+    "step": {
+      "description": "Numéro de l'étape, à partir de 1.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10
+    },
+    "decision": {
+      "enum": [
+        "approve",
+        "reject"
+      ]
+    },
+    "prev": {
+      "description": "Empreintes, triées, des validations de l'étape précédente ; vide à l'étape 1.",
+      "type": "array",
+      "items": {
+        "$ref": "urn:flowwallet:schema:common#/$defs/hash"
+      },
+      "uniqueItems": true,
+      "maxItems": 50
+    },
+    "comment": {
+      "type": "string",
+      "maxLength": 500
+    }
+  },
+  "required": [
+    "intent",
+    "step",
+    "decision",
+    "prev"
+  ],
+  "unevaluatedProperties": false
+}

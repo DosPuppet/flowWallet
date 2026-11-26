@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>io.flowwallet</groupId>
+    <artifactId>flowwallet-backend</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>workflow-server</artifactId>
+  <name>flowWallet — workflow-server</name>
+  <description>Serveur de workflows : orchestre, sans accès au HSM ni au réseau blockchain</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>io.flowwallet</groupId>
+      <artifactId>custody-protocol</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.flowwallet</groupId>
+      <artifactId>custody-rules</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-webmvc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+      <!--
+        Cloisonnement : le serveur de workflows ne doit avoir aucun chemin de code vers le HSM
+        ni vers le réseau blockchain. La construction échoue si l'une de ces dépendances apparaît,
+        même par transitivité.
+      -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>no-hsm-no-blockchain</id>
+            <goals>
+              <goal>enforce</goal>
+            </goals>
+            <configuration>
+              <rules>
+                <bannedDependencies>
+                  <excludes>
+                    <exclude>io.flowwallet:hsm-api</exclude>
+                    <exclude>io.flowwallet:hsm-simulator</exclude>
+                    <exclude>io.flowwallet:chain-evm</exclude>
+                    <exclude>io.flowwallet:signing-gateway</exclude>
+                    <exclude>org.web3j</exclude>
+                  </excludes>
+                  <searchTransitive>true</searchTransitive>
+                  <message>workflow-server ne doit dépendre ni du HSM ni de la couche blockchain (voir PLAN-PROTOTYPE.md, Cloisonnement).</message>
+                </bannedDependencies>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

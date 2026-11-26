@@ -1,0 +1,268 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flowwallet:schema:config",
+  "title": "Version de configuration",
+  "description": "Un document complet par version. La version N+1 cite la version N et n'est valable qu'avec les approbations du quorum des administrateurs de la version N.",
+  "allOf": [
+    {
+      "$ref": "urn:flowwallet:schema:common#/$defs/signedContent"
+    }
+  ],
+  "type": "object",
+  "properties": {
+    "typ": {
+      "const": "custody.config"
+    },
+    "seq": {
+      "description": "Numéro d'ordre : 0 pour la version initiale.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "prev": {
+      "description": "Empreinte de la version précédente ; null pour la version initiale.",
+      "oneOf": [
+        {
+          "$ref": "urn:flowwallet:schema:common#/$defs/hash"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "adminQuorum": {
+      "description": "Nombre d'approbations d'administrateurs exigé pour la version suivante.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "admins": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "urn:flowwallet:schema:common#/$defs/entityId"
+          },
+          "name": {
+            "$ref": "urn:flowwallet:schema:common#/$defs/name"
+          },
+          "keys": {
+            "$ref": "urn:flowwallet:schema:common#/$defs/keys"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "keys"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "maxItems": 50
+    },
+    "users": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "urn:flowwallet:schema:common#/$defs/entityId"
+          },
+          "name": {
+            "$ref": "urn:flowwallet:schema:common#/$defs/name"
+          },
+          "keys": {
+            "$ref": "urn:flowwallet:schema:common#/$defs/keys"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "keys"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 1000
+    },
+    "groups": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "urn:flowwallet:schema:common#/$defs/entityId"
+          },
+          "name": {
+            "$ref": "urn:flowwallet:schema:common#/$defs/name"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "urn:flowwallet:schema:common#/$defs/entityId"
+            },
+            "uniqueItems": true,
+            "maxItems": 1000
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "members"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "networks": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "urn:flowwallet:schema:common#/$defs/entityId"
+          },
+          "name": {
+            "$ref": "urn:flowwallet:schema:common#/$defs/name"
+          },
+          "chainId": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "maxFeePerGasWei": {
+            "$ref": "urn:flowwallet:schema:common#/$defs/decimal"
+          },
+          "maxPriorityFeePerGasWei": {
+            "$ref": "urn:flowwallet:schema:common#/$defs/decimal"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "chainId",
+          "maxFeePerGasWei",
+          "maxPriorityFeePerGasWei"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "accounts": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "urn:flowwallet:schema:common#/$defs/entityId"
+          },
+          "name": {
+            "$ref": "urn:flowwallet:schema:common#/$defs/name"
+          },
+          "network": {
+            "$ref": "urn:flowwallet:schema:common#/$defs/entityId"
+          },
+          "address": {
+            "$ref": "urn:flowwallet:schema:common#/$defs/address"
+          },
+          "keyRef": {
+            "description": "Référence de la clé dans le HSM.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "network",
+          "address",
+          "keyRef",
+          "active"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "workflows": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "urn:flowwallet:schema:common#/$defs/entityId"
+          },
+          "name": {
+            "$ref": "urn:flowwallet:schema:common#/$defs/name"
+          },
+          "account": {
+            "$ref": "urn:flowwallet:schema:common#/$defs/entityId"
+          },
+          "intentKind": {
+            "enum": [
+              "eth.transfer"
+            ]
+          },
+          "initiatorGroup": {
+            "$ref": "urn:flowwallet:schema:common#/$defs/entityId"
+          },
+          "steps": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "object",
+              "properties": {
+                "group": {
+                  "$ref": "urn:flowwallet:schema:common#/$defs/entityId"
+                },
+                "quorum": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "group",
+                "quorum"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "senderGroup": {
+            "$ref": "urn:flowwallet:schema:common#/$defs/entityId"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "account",
+          "intentKind",
+          "initiatorGroup",
+          "steps",
+          "senderGroup"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "maxIntentLifetime": {
+      "description": "Durée de vie maximale d'une intention, en secondes.",
+      "type": "integer",
+      "minimum": 60,
+      "maximum": 2592000
+    }
+  },
+  "required": [
+    "seq",
+    "prev",
+    "adminQuorum",
+    "admins",
+    "users",
+    "groups",
+    "networks",
+    "accounts",
+    "workflows",
+    "maxIntentLifetime"
+  ],
+  "unevaluatedProperties": false
+}

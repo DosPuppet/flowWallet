@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flowwallet:schema:config-approval",
+  "title": "Approbation d'une version de configuration",
+  "description": "Signée par un administrateur de la version précédente.",
+  "allOf": [
+    {
+      "$ref": "urn:flowwallet:schema:common#/$defs/signedContent"
+    }
+  ],
+  "type": "object",
+  "properties": {
+    "typ": {
+      "const": "custody.config-approval"
+    },
+    "config": {
+      "description": "Empreinte de la version approuvée.",
+      "allOf": [
+        {
+          "$ref": "urn:flowwallet:schema:common#/$defs/hash"
+        }
+      ]
+    },
+    "seq": {
+      "description": "Numéro d'ordre de la version approuvée.",
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "required": [
+    "config",
+    "seq"
+  ],
+  "unevaluatedProperties": false
+}

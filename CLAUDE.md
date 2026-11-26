@@ -1,0 +1,51 @@
+# Repères pour les sessions de travail
+
+## Le projet
+
+Prototype de conservation d'actifs numériques, en cinq briques :
+
+- `wallet` : application web Angular pour créer, valider, rejeter et envoyer une transaction ;
+- `designer` : application web Angular pour définir utilisateurs, groupes, workflows et comptes ;
+- `workflow-server` : serveur Spring Boot qui orchestre, sans pouvoir fabriquer une validation ni faire signer ;
+- `signing-gateway` : serveur Spring Boot qui vérifie règles et validations, seul à appeler le HSM ;
+- `hsm-simulator` : serveur Spring Boot qui fait office de HSM.
+
+Pile : Java / Spring Boot, Angular, Python pour l'outillage et les tests.
+
+## Où lire quoi
+
+1. `PLAN-PROTOTYPE.md` : le plan en vigueur (architecture, principes, contrôles de la passerelle, lots, vérification).
+2. `docs/` : la documentation du code, tenue à jour à chaque lot.
+   - `PROTOCOL.md` : objets signés, vérification, chaînage, codes de refus ;
+   - `ARCHITECTURE.md` : composants et leur contenu ; `FLUX.md` : workflows, flux, échanges ; `CODE.md` : organisation du code et conventions ;
+   - `DECISIONS.md` : versions figées, vérifications, choix, écarts ; `SECURITY.md` ; `EXPLOITATION.md` : construire, tester, lancer.
+3. `documents/HISTORIQUE.md` : d'où vient le projet, décisions en vigueur, pistes abandonnées, statut de chaque document.
+4. `documents/` : orientation du commanditaire (PDF), plans et synthèses antérieurs, transcription de la session d'origine dans `documents/historique/`.
+
+Le dossier `documents/` est local : il est exclu de git et ne doit pas y être ajouté.
+
+## État
+
+Au 26/11/2026 : **lot 0 terminé** (squelettes, protocole écrit, schémas, vecteurs, preuves croisées Java / TypeScript / Python, transaction EIP-1559 sur nœud local). Dépôt git : lot 0 commité sur `main` ; `origin` déclaré (`git@github.com:DosPuppet/flowWallet.git`), rien n'y a été envoyé. Le lot 1 démarre sur demande explicite.
+
+Vérification complète : `(cd backend && ./mvnw verify)`, `(cd frontend && ng test --watch=false && ng build wallet && ng build designer)`, `pytest tools`.
+
+## Environnement
+
+- Poste : WSL, Ubuntu 26.04. Pas de droits d'administrateur disponibles pour les sessions : installer dans l'espace de l'utilisateur.
+- Avant toute commande : `source ./env.sh` (JDK 25, Maven, Foundry, Angular CLI, environnement Python).
+- Versions installées : voir la section « Environnement de développement » du plan.
+- Docker est disponible. Le port 5432 est pris par un autre projet.
+- `unzip` n'est pas installé sur le système.
+
+## Règles de travail
+
+- Interface en français. Code et identifiants en anglais. Documents du projet en français.
+- Tout code est documenté dans `docs/`, en plus des commentaires dans le code. La documentation est en markdown pour l'instant. Documentation et commentaires de code sont en français.
+- La documentation couvre : les workflows, flux et échanges entre briques ; l'architecture de l'application, ses composants et leur contenu ; l'architecture du code.
+- Un commit par lot, sur demande ; aucun envoi vers un serveur distant sans demande.
+- Les objets signés, les règles et les contrôles de la passerelle suivent le plan ; tout écart se note dans `docs/DECISIONS.md`.
+- Pas de mode « à blanc » ni de contournement dans le chemin de signature.
+- Les faits non vérifiés (versions, noms d'API) se vérifient par un essai avant d'être écrits comme acquis.
+- Le protocole a trois implémentations (Java, TypeScript, Python) : tout changement passe par `docs/PROTOCOL.md`, puis par un vecteur dans `protocol/vectors/` que les trois doivent passer.
+- Arrêter un processus lancé pour un essai par son numéro, jamais par un motif de nom (`pkill -f`).

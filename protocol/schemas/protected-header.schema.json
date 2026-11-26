@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flowwallet:schema:protected-header",
+  "title": "En-tête protégé d'une signature",
+  "type": "object",
+  "properties": {
+    "alg": {
+      "description": "Algorithme de signature.",
+      "enum": [
+        "ES256"
+      ]
+    },
+    "kid": {
+      "description": "Identifiant de la clé : SHA-256 des octets de la clé publique.",
+      "allOf": [
+        {
+          "$ref": "urn:flowwallet:schema:common#/$defs/hash"
+        }
+      ]
+    },
+    "typ": {
+      "description": "Type de l'objet ; doit être égal au champ typ du contenu.",
+      "type": "string",
+      "pattern": "^custody\\.[a-z][a-z0-9-]{0,39}$"
+    }
+  },
+  "required": [
+    "alg",
+    "kid",
+    "typ"
+  ],
+  "additionalProperties": false
+}

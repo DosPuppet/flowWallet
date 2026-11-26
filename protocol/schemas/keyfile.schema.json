@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flowwallet:schema:keyfile",
+  "title": "Fichier de clé",
+  "description": "Clé privée ES256 (PKCS#8) chiffrée en AES-256-GCM sous une clé dérivée du mot de passe par PBKDF2-HMAC-SHA256.",
+  "type": "object",
+  "properties": {
+    "typ": {
+      "const": "custody.keyfile"
+    },
+    "v": {
+      "const": 1
+    },
+    "alg": {
+      "const": "ES256"
+    },
+    "pub": {
+      "type": "string",
+      "pattern": "^B[A-Za-z0-9_-]{86}$"
+    },
+    "kdf": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "const": "PBKDF2-HMAC-SHA256"
+        },
+        "iterations": {
+          "type": "integer",
+          "minimum": 600000,
+          "maximum": 10000000
+        },
+        "salt": {
+          "description": "16 octets.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{22}$"
+        }
+      },
+      "required": [
+        "name",
+        "iterations",
+        "salt"
+      ],
+      "additionalProperties": false
+    },
+    "cipher": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "const": "AES-256-GCM"
+        },
+        "iv": {
+          "description": "12 octets.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{16}$"
+        }
+      },
+      "required": [
+        "name",
+        "iv"
+      ],
+      "additionalProperties": false
+    },
+    "ciphertext": {
+      "description": "Chiffré suivi de l'étiquette d'authentification de 16 octets.",
+      "allOf": [
+        {
+          "$ref": "urn:flowwallet:schema:common#/$defs/base64url"
+        }
+      ]
+    }
+  },
+  "required": [
+    "typ",
+    "v",
+    "alg",
+    "pub",
+    "kdf",
+    "cipher",
+    "ciphertext"
+  ],
+  "additionalProperties": false
+}

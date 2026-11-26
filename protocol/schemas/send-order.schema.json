@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flowwallet:schema:send-order",
+  "title": "Ordre d'envoi",
+  "description": "Signé par un membre du groupe d'envoi ; cite les validations de la dernière étape.",
+  "allOf": [
+    {
+      "$ref": "urn:flowwallet:schema:common#/$defs/signedContent"
+    }
+  ],
+  "type": "object",
+  "properties": {
+    "typ": {
+      "const": "custody.send-order"
+    },
+    "intent": {
+      "description": "Empreinte de l'intention.",
+      "allOf": [
+        {
+          "$ref": "urn:flowwallet:schema:common#/$defs/hash"
+        }
+      ]
+    },
+    "validations": {
+      "description": "Empreintes, triées, des validations de la dernière étape.",
+      "type": "array",
+      "items": {
+        "$ref": "urn:flowwallet:schema:common#/$defs/hash"
+      },
+      "uniqueItems": true,
+      "maxItems": 50,
+      "minItems": 1
+    },
+    "exp": {
+      "$ref": "urn:flowwallet:schema:common#/$defs/timestamp"
+    }
+  },
+  "required": [
+    "intent",
+    "validations",
+    "exp"
+  ],
+  "unevaluatedProperties": false
+}

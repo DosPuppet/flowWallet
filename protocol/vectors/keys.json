@@ -1,0 +1,50 @@
+{
+  "description": "Clés de test ES256 (P-256). Publiques : elles ne protègent rien.",
+  "personas": {
+    "alice": {
+      "alg": "ES256",
+      "pub": "BC7p3CNHgRolKKddcHN9EzEk4Oqlf5ftM_D-15iuvIZnw4zRUWl7YC7ch-lBeqX7GiPLSecN6AxDcOiQxHAPjd4",
+      "pkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg885R2SlB-juY4-PxLAbyI4MIZ6SMpDVbbuckKYIoUFuhRANCAAQu6dwjR4EaJSinXXBzfRMxJODqpX-X7TPw_teYrryGZ8OM0VFpe2Au3IfpQXql-xojy0nnDegMQ3DokMRwD43e"
+    },
+    "albert": {
+      "alg": "ES256",
+      "pub": "BBI0IGzvUHVSbtg05rpn9sFAyZQuqiOYs0T0o05dtscDQ7W9Asm3nRLAMUvCOIvld2WFQ4k36u-YBQDA_MSQZqM",
+      "pkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgTFpsCWlU38cODWkPK3HdKdC6Pj8RL0m7LbXzWmS-W3ihRANCAAQSNCBs71B1Um7YNOa6Z_bBQMmULqojmLNE9KNOXbbHA0O1vQLJt50SwDFLwjiL5XdlhUOJN-rvmAUAwPzEkGaj"
+    },
+    "bruno": {
+      "alg": "ES256",
+      "pub": "BBcnUaRtR3EKw9XK6fYpnoKbQb8fqZxgX1GM-tXPT0jznwvea3gVKre_BQAgkqhNWpD0Q-AJDWKw2Z3TSYpSDSs",
+      "pkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgYHv28SOyXZ_7tYDfsQpqai9OS3uhSdLMUzEyoMiZ8i2hRANCAAQXJ1GkbUdxCsPVyun2KZ6Cm0G_H6mcYF9RjPrVz09I858L3mt4FSq3vwUAIJKoTVqQ9EPgCQ1isNmd00mKUg0r"
+    },
+    "chloe": {
+      "alg": "ES256",
+      "pub": "BCeqG8UKQYojpynJRnvlwDsSW5MInOpxVxiIk7xxnoRwUaXFgRqFN1ihEkA9McvPa0jNguN-bUqRVDfFz6hmYgw",
+      "pkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgq2J3KQzhu5jQRA-_jVmBBAQL9CxEtK_hpFySJKR36AahRANCAAQnqhvFCkGKI6cpyUZ75cA7EluTCJzqcVcYiJO8cZ6EcFGlxYEahTdYoRJAPTHLz2tIzYLjfm1KkVQ3xc-oZmIM"
+    },
+    "david": {
+      "alg": "ES256",
+      "pub": "BBvsMPnE2mAfTEfExn-NVXYypPs6vitckKfqwUbteKV5i0vI-0E1T2CGQLfNBQnEeUACP762jKFgP-7nPAD1QLk",
+      "pkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgdZuK5a0kA0e0aG8WMX3Rgfdyfv9ncmHNiDD32xy98d-hRANCAAQb7DD5xNpgH0xHxMZ_jVV2MqT7Or4rXJCn6sFG7XileYtLyPtBNU9ghkC3zQUJxHlAAj--toyhYD_u5zwA9UC5"
+    },
+    "emma": {
+      "alg": "ES256",
+      "pub": "BPhgXeZkX3jWtblPCpuv_yKFM-rb-svPQvQ2dOqStzUIVuwe2Zaz7Sp3pABlSTxd9Dw4egs93EsJSje6WIGnDss",
+      "pkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg0uwwlzGAM4EK6AJ9B4bqokIYfziiOSTzoMwcnNJNm76hRANCAAT4YF3mZF941rW5Twqbr_8ihTPq2_rLz0L0NnTqkrc1CFbsHtmWs-0qd6QAZUk8XfQ8OHoLPdxLCUo3uliBpw7L"
+    },
+    "fanny": {
+      "alg": "ES256",
+      "pub": "BMYDY9hJpf2GzT_8H0mNI3Yb3F0DSxIBytDYf2ycU5RPpKC2SCeAXdlPbrcT8GtiZ6pvDyOLnAjEpuoe8d87B9w",
+      "pkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgR8k5rmhKmq5A9oR0iEp93zdn4dWC3ucPZECcz6grOdWhRANCAATGA2PYSaX9hs0__B9JjSN2G9xdA0sSAcrQ2H9snFOUT6SgtkgngF3ZT263E_BrYmeqbw8ji5wIxKbqHvHfOwfc"
+    },
+    "mallory": {
+      "alg": "ES256",
+      "pub": "BA8LWXvWIhOIF6VeGTbjHkPHgApM_cHZS1JT-E9IKexwb0VkPqEaTr10TdpfvNWv1afPkMu9GUp71mS3izWEnLk",
+      "pkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgawzKv0gbcrBuKaNOknbSbFveNeYUswu5fTkgkxesQJ6hRANCAAQPC1l71iITiBelXhk24x5Dx4AKTP3B2UtSU_hPSCnscG9FZD6hGk69dE3aX7zVr9Wnz5DLvRlKe9Zkt4s1hJy5"
+    },
+    "bruno2": {
+      "alg": "ES256",
+      "pub": "BGrqAQqLYT5SeI_TPbySAjDU--K6x4hUbxCkPPI14CLetT-HHwpNjY56xK311fWmS4S_vDoBpfVEJkFw-2U36pk",
+      "pkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQghbL9YDixR6sPOs9ypdjBYwWs3lJMsWwHVnXrU-SoynShRANCAARq6gEKi2E-UniP0z28kgIw1PviuseIVG8QpDzyNeAi3rU_hx8KTY2OesSt9dX1pkuEv7w6AaX1RCZBcPtlN-qZ"
+    }
+  }
+}

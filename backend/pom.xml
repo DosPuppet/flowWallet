@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <!--
+    Projet parent du backend flowWallet.
+    Les versions de Spring, Jackson, JUnit, etc. viennent de Spring Boot ;
+    celles qui sont propres au projet sont fixées ici et consignées dans docs/DECISIONS.md.
+  -->
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>4.2.0</version>
+    <relativePath/>
+  </parent>
+
+  <groupId>io.flowwallet</groupId>
+  <artifactId>flowwallet-backend</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+  <packaging>pom</packaging>
+  <name>flowWallet — backend</name>
+  <description>Serveurs et bibliothèques Java du prototype de conservation d'actifs numériques</description>
+
+  <modules>
+    <module>custody-protocol</module>
+    <module>custody-rules</module>
+    <module>hsm-api</module>
+    <module>chain-evm</module>
+    <module>hsm-simulator</module>
+    <module>signing-gateway</module>
+    <module>workflow-server</module>
+  </modules>
+
+  <properties>
+    <java.version>25</java.version>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+    <!-- web3j 6.0.0 et non 6.1.0 : voir docs/DECISIONS.md (Jackson 3.2 exigé par la 6.1.0). -->
+    <web3j.version>6.0.0</web3j.version>
+    <!-- Même version que celle tirée par web3j 6.0.0 : une seule version de BouncyCastle dans le backend. -->
+    <bouncycastle.version>1.80</bouncycastle.version>
+    <!-- JOSE : uniquement dans les tests de custody-protocol. -->
+    <nimbus-jose-jwt.version>10.10</nimbus-jose-jwt.version>
+  </properties>
+
+  <dependencyManagement>
+    <dependencies>
+      <!-- Modules du projet -->
+      <dependency>
+        <groupId>io.flowwallet</groupId>
+        <artifactId>custody-protocol</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.flowwallet</groupId>
+        <artifactId>custody-rules</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.flowwallet</groupId>
+        <artifactId>chain-evm</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.flowwallet</groupId>
+        <artifactId>hsm-api</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+
+      <!-- Bibliothèques hors Spring Boot -->
+      <dependency>
+        <groupId>org.web3j</groupId>
+        <artifactId>core</artifactId>
+        <version>${web3j.version}</version>
+        <exclusions>
+          <!-- Signature par AWS KMS : sans objet ici, la signature passe par le HSM. -->
+          <exclusion>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>kms</artifactId>
+          </exclusion>
+        </exclusions>
+      </dependency>
+      <dependency>
+        <groupId>org.bouncycastle</groupId>
+        <artifactId>bcprov-jdk18on</artifactId>
+        <version>${bouncycastle.version}</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+</project>

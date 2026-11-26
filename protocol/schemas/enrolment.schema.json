@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flowwallet:schema:enrolment",
+  "title": "Demande d'enrôlement",
+  "description": "La nouvelle clé signe sa propre demande : preuve qu'elle est détenue. N'inscrit rien par elle-même : seule une version de configuration approuvée inscrit une clé.",
+  "allOf": [
+    {
+      "$ref": "urn:flowwallet:schema:common#/$defs/signedContent"
+    }
+  ],
+  "type": "object",
+  "properties": {
+    "typ": {
+      "const": "custody.enrolment"
+    },
+    "invitation": {
+      "description": "Code d'invitation remis par un administrateur.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "keys": {
+      "$ref": "urn:flowwallet:schema:common#/$defs/keys"
+    }
+  },
+  "required": [
+    "invitation",
+    "keys"
+  ],
+  "unevaluatedProperties": false
+}

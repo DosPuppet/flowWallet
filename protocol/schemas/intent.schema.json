@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flowwallet:schema:intent",
+  "title": "Intention de transaction",
+  "description": "Ce que le créateur demande. La passerelle construit la transaction à partir de cet objet et de lui seul.",
+  "allOf": [
+    {
+      "$ref": "urn:flowwallet:schema:common#/$defs/signedContent"
+    }
+  ],
+  "type": "object",
+  "properties": {
+    "typ": {
+      "const": "custody.intent"
+    },
+    "config": {
+      "description": "Empreinte de la version de configuration selon laquelle l'intention est jugée.",
+      "allOf": [
+        {
+          "$ref": "urn:flowwallet:schema:common#/$defs/hash"
+        }
+      ]
+    },
+    "account": {
+      "$ref": "urn:flowwallet:schema:common#/$defs/entityId"
+    },
+    "kind": {
+      "description": "Type d'intention ; extensible.",
+      "enum": [
+        "eth.transfer"
+      ]
+    },
+    "params": {
+      "description": "Paramètres du type eth.transfer.",
+      "type": "object",
+      "properties": {
+        "network": {
+          "$ref": "urn:flowwallet:schema:common#/$defs/entityId"
+        },
+        "to": {
+          "$ref": "urn:flowwallet:schema:common#/$defs/address"
+        },
+        "amountWei": {
+          "description": "Montant en wei, strictement positif.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,77}$"
+        }
+      },
+      "required": [
+        "network",
+        "to",
+        "amountWei"
+      ],
+      "additionalProperties": false
+    },
+    "exp": {
+      "$ref": "urn:flowwallet:schema:common#/$defs/timestamp"
+    }
+  },
+  "required": [
+    "config",
+    "account",
+    "kind",
+    "params",
+    "exp"
+  ],
+  "unevaluatedProperties": false
+}

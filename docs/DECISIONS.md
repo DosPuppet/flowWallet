@@ -1,0 +1,103 @@
+# Décisions et écarts
+
+Ce fichier consigne les versions figées, ce qui a été vérifié par un essai, les choix faits en cours de réalisation et tout écart par rapport à `PLAN-PROTOTYPE.md`. Une décision ne se modifie pas : on en ajoute une nouvelle qui la remplace.
+
+## Lot 0 — 26/11/2026
+
+### 1. Versions figées
+
+**Backend** (fixées dans `backend/pom.xml` ; le reste est géré par Spring Boot)
+
+| Élément | Version | Remarque |
+|---|---|---|
+| JDK | 25.0.5.1 (Temurin) | `java.version` = 25 |
+| Maven | 3.9.16 | Par le wrapper `backend/mvnw` (3.3.4, type `only-script`) |
+| Spring Boot | 4.2.0 | Publié le 19/11/2026 ; apporte Spring Framework 7.1.0, Tomcat 11.0.27, Jackson 3.1.8, JUnit 6.1.3, AssertJ 3.27.7 |
+| web3j | 6.0.0 | Voir décision 3.1 |
+| BouncyCastle | 1.80 | Celle que tire web3j 6.0.0 |
+| Nimbus JOSE + JWT | 10.10 | Tests de `custody-protocol` seulement |
+| maven-enforcer-plugin | 3.6.3 | Géré par Spring Boot |
+
+**Frontend** (plages dans `frontend/package.json`, versions exactes figées par `package-lock.json`)
+
+| Élément | Version |
+|---|---|
+| Node.js / npm | 24.18.0 / 11.16.0 |
+| Angular (core, CLI, build) | 22.3.0 |
+| TypeScript | 6.0.3 |
+| Vitest / jsdom | 5.1.2 / 31.0.1 |
+| esbuild | 0.28.2 (version exacte, celle qu'utilise déjà `@angular/build`) |
+| RxJS | 7.8.2 |
+
+**Outillage** (`tools/requirements.txt`)
+
+| Élément | Version |
+|---|---|
+| Python | 3.14.4 |
+| pytest / pytest-playwright / playwright | 9.2.0 / 0.10.0 / 1.65.2 |
+| Chromium (Playwright) | 159.0.8154.6 |
+| cryptography | 50.0.2 |
+| eth-account | 0.14.0 |
+| jsonschema | 4.26.0 (ajouté au lot 0) |
+| Foundry (anvil) | 1.5.1 |
+
+### 2. Points « à vérifier au lot 0 » du plan
+
+| Point | Résultat | Preuve |
+|---|---|---|
+| Spring Boot 4.x avec le JDK 25 | **Vérifié** avec 4.2.0 : les trois serveurs démarrent et répondent | `*ApplicationTest` des trois serveurs |
+| web3j 6.x et son JDK minimal | **Vérifié** : web3j 6.0.0, JDK 21 au minimum, fonctionne sous JDK 25 | `Eip1559VectorsTest`, `LocalNodeTransferIT` |
+| Angular 22 et son lanceur de tests | **Vérifié** : Vitest 5 avec jsdom, par le constructeur `@angular/build:unit-test` ; `ng test --watch=false` | Tests des trois projets |
+| Assemblage par web3j d'une transaction EIP-1559 avec une signature produite ailleurs | **Vérifié**. Convention : `Sign.SignatureData.v` = 27 + indice de récupération ; web3j écrit l'indice (0 ou 1) dans la transaction. Le résultat est identique à l'octet près à celui d'eth-account | `Eip1559VectorsTest` (7 vecteurs), `LocalNodeTransferIT` |
+| Nom de l'algorithme JDK pour ES256 au format brut | **Vérifié** : `SHA256withECDSAinP1363Format` | `EnvelopeVectorsTest` |
+| PostgreSQL embarqué sous Linux, ou conteneur Docker sur un autre port | **Les deux fonctionnent** (essais hors dépôt). Embarqué : `io.zonky.test:embedded-postgres` 2.2.3, démarré sans droits d'administrateur en 1,5 s (0,2 s ensuite), données conservées entre deux lancements, PostgreSQL 14.25 par défaut. Docker : `postgres:16` publié sur `127.0.0.1:55432` | Voir décision 3.7 |
+| Wrapper Maven sans `unzip` | **Vérifié** : le script `mvnw` se rabat sur l'archive `.tar.gz` quand `unzip` est absent | Construction complète par `./mvnw verify` |
+
+### 3. Choix faits en cours de lot
+
+**3.1 — web3j 6.0.0 plutôt que 6.1.0.** web3j 6.1.0 exige Jackson 3.2.3 ; Spring Boot 4.2.0 gère Jackson 3.1.8. Plutôt que de forcer une version de Jackson que Spring Boot n'a pas éprouvée, on prend web3j 6.0.0 (compilé contre Jackson 3.1.0). À revoir quand Spring Boot passera à Jackson 3.2. La dépendance d'exécution de web3j vers le SDK AWS KMS est exclue : la signature passe par le HSM.
+
+**3.2 — `custody-protocol` n'a aucune dépendance en production.** La lecture JSON stricte est écrite à la main (comme en TypeScript) plutôt que confiée à Jackson : le comportement exact de l'analyseur fait partie du protocole, et les trois langages doivent s'accorder sur chaque cas. Python utilise son module standard durci, ce qui donne une troisième implémentation réellement différente.
+
+**3.3 — Précisions apportées au protocole**, là où le plan laissait le détail ouvert (toutes dans `docs/PROTOCOL.md`) :
+
+- identifiant de clé = SHA-256 de la clé publique brute ; clé publique = point non compressé en base64url ;
+- en-tête protégé limité à `alg`, `kid`, `typ` ; membre `header` réservé pour WebAuthn ; au plus 4 signatures ; enveloppe d'au plus 1 Mio ;
+- empreintes en hexadécimal ; adresses Ethereum en minuscules seulement ;
+- entiers JSON limités à ±(2^53 − 1) ; profondeur d'au plus 32 ;
+- ordre des contrôles de l'enveloppe et un code de refus par cause (`ENV_*`, `KEYFILE_*`) ;
+- fichier de clé : PKCS#8 chiffré, champs en clair liés au chiffré, mot de passe normalisé en NFC, itérations bornées des deux côtés ;
+- configuration : la version N+1 est signée par un administrateur de la version N, qui n'est compté dans le quorum que s'il signe aussi une approbation ; une référence qui ne mène nulle part fait refuser la version ;
+- plafonds de frais portés par chaque réseau ; `network` répété dans l'intention.
+
+**3.4 — Lecture du workflow de démonstration.** « A×1 → B×1 → C×2 » est compris ainsi : A est le groupe initiateur (bruno crée), les étapes de validation sont B×1 puis C×2, fanny envoie. C'est la seule lecture compatible avec la règle « le créateur ne valide pas » quand bruno est seul dans A.
+
+**3.5 — Objet `custody.enrolment`.** Le plan cite l'enrôlement sans en fixer l'objet. Un format provisoire est défini (la clé signe sa propre demande) ; il sera revu au lot 4.
+
+**3.6 — Identité Maven et paquets Java.** `groupId` `io.flowwallet`, version `0.1.0-SNAPSHOT`, paquets sous `io.flowwallet`. Le nom de domaine n'est pas réservé : à changer en une fois si le commanditaire en impose un autre.
+
+**3.7 — Base de données : PostgreSQL embarqué pour la version locale.** Les deux voies marchent ; l'embarqué est retenu par défaut parce que le plan veut une version locale qui ne dépende pas de Docker, et que les données se rangent simplement sous `var/`. Le branchement (Flyway, une base par service) se fait aux lots 3 et 4. La version des binaires PostgreSQL (14 par défaut, jusqu'à 19 disponible) sera fixée à ce moment-là. Docker reste la voie du lot de déploiement.
+
+**3.8 — Point d'état des serveurs.** Chaque serveur expose `GET <préfixe>/status` (`/api`, `/gateway/v1`, `/hsm/v1`), sans donnée métier ni secret, pour que le lancement local sache qu'il répond. Les jetons de service viendront aux lots 2 et 3 ; on décidera alors si ce point reste ouvert.
+
+**3.9 — Page de preuve.** `frontend/proof-harness/` expose la bibliothèque TypeScript à Playwright pour l'exercer dans un vrai Chromium. Elle est construite à part (`npm run build:proof-harness`) et n'est jamais servie avec le wallet ou le concepteur. Elle appelle les mêmes fonctions que les applications : ce n'est pas un chemin de signature parallèle.
+
+**3.10 — Contre-vérification JOSE en Java seulement.** Nimbus vérifie les vecteurs valides et refuse un contenu modifié (`JoseCrossCheckTest`). Pas de bibliothèque JOSE côté TypeScript : la preuve y est faite par les vecteurs communs.
+
+### 4. Écarts par rapport au plan
+
+| Écart | Raison |
+|---|---|
+| `docs/` contient en plus `ARCHITECTURE.md`, `FLUX.md` et `CODE.md` | Consigne du 26/11/2026 : documenter les flux, l'architecture de l'application et l'architecture du code |
+| `frontend/proof-harness/`, `tools/custody/`, `tools/proof/` absents de l'arborescence du plan | Nécessaires aux preuves du lot 0 (décision 3.9 et implémentation Python indépendante) |
+| Ordre des modules Maven : `hsm-api` avant `chain-evm` | Les tests de `chain-evm` jouent le HSM à travers le contrat `HsmClient` |
+| `custody-rules` est vide | Conforme au plan : il est écrit au lot 1 |
+| Le coffre de clés dans IndexedDB n'est pas écrit | Le lot 0 prouve le format (fichier de clé) ; le rangement dans le navigateur vient avec le wallet, au lot 5 |
+| `tools/run_local.py` n'existe pas encore | Prévu par le plan pour la livraison locale ; rien à orchestrer avant les lots 2 à 4 |
+
+### 5. Questions ouvertes
+
+- Accès SSH à GitHub depuis le poste, nécessaire avant le premier envoi vers `origin`.
+- Annulation d'une transaction par son créateur : objet signé ou non (`docs/PROTOCOL.md`, section 12).
+- Point d'accès Sepolia et ETH de test, pour l'essai manuel du lot 3.
+- Version des binaires PostgreSQL embarqués (décision 3.7).

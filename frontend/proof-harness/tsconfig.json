@@ -1,0 +1,9 @@
+/* Contrôle des types de la page de preuve (esbuild ne les vérifie pas). */
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": []
+  },
+  "include": ["main.ts"]
+}
