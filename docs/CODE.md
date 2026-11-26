@@ -1,6 +1,6 @@
 # Architecture du code
 
-État au lot 1 (26/11/2026). Ce document dit où se trouve chaque chose dans le dépôt, comment les modules dépendent les uns des autres et quelles conventions suit le code. Les composants vus de l'extérieur sont dans `ARCHITECTURE.md`.
+État au lot 2 (26/11/2026). Ce document dit où se trouve chaque chose dans le dépôt, comment les modules dépendent les uns des autres et quelles conventions suit le code. Les composants vus de l'extérieur sont dans `ARCHITECTURE.md`.
 
 ## 1. Arborescence
 
@@ -101,6 +101,7 @@ Tests : `ConfigChainVectorsTest`, `TransactionVectorsTest` (vecteurs construits 
 | Classe | Rôle |
 |---|---|
 | `HsmClient` | Contrat du HSM : `createKey`, `publicKey`, `signDigest` |
+| `HsmException` | Refus ou panne du HSM, avec sa raison : `UNAUTHORIZED`, `KEY_UNKNOWN`, `DIGEST_INVALID`, `REQUEST_INVALID`, `UNAVAILABLE` |
 
 **`chain-evm`** — paquet `io.flowwallet.chain.evm`
 
@@ -114,7 +115,27 @@ Tests : `ConfigChainVectorsTest`, `TransactionVectorsTest` (vecteurs construits 
 
 Tests : `Eip1559VectorsTest` (référence eth-account) ; `LocalNodeTransferIT` (nœud anvil réel, lancé par `AnvilNode`, signature par `InMemoryHsm`). Les tests `*IT` tournent à la phase `verify` (plugin failsafe).
 
-**`hsm-simulator`**, **`signing-gateway`**, **`workflow-server`** — paquets `io.flowwallet.hsm.simulator`, `io.flowwallet.gateway`, `io.flowwallet.workflow`
+**`hsm-simulator`** — paquet `io.flowwallet.hsm.simulator` (lot 2)
+
+| Classe | Rôle |
+|---|---|
+| `HsmSimulatorApplication`, `StatusController` | Point d'entrée Spring Boot ; point d'état |
+| `HsmProperties` | Réglages : jeton d'accès, clé maîtresse, dossier de données ; le service ne démarre pas sans les deux secrets |
+| `HsmConfiguration` | Assemblage : horloge, aléa, journal, magasin, coffre |
+| `AccessTokenFilter` | Refuse et consigne tout appel sans le jeton ; seul le point d'état est ouvert |
+| `KeysController` | Interface HTTP des trois opérations ; traduit les refus en réponses |
+| `KeyVault` | Le HSM lui-même : implémente `HsmClient`, consigne chaque opération avant de rendre son résultat |
+| `EncryptedKeyStore` | Magasin de clés : un fichier, chaque clé privée chiffrée en AES-256-GCM sous la clé maîtresse |
+| `Journal` | Journal en lignes JSON chaînées par leur empreinte ; vérifié au démarrage |
+| `Secp256k1` | Création de clé, clé publique, signature déterministe (BouncyCastle) |
+
+Le sens des dépendances internes : `KeysController` → `KeyVault` → `EncryptedKeyStore`, `Journal`, `Secp256k1`. Aucune classe ne rend une clé privée hors du paquet ; hors du contrôle de démarrage du magasin, `EncryptedKeyStore.privateKey` n'est appelée que par `KeyVault.signDigest`, qui efface le tableau aussitôt.
+
+Tests : `Secp256k1Test` (référence eth-account), `EncryptedKeyStoreTest`, `JournalTest`, `KeyVaultTest`, `HsmPropertiesTest`, `HsmApiTest` (critère du lot, à travers HTTP ; `HttpHsmClient` y joue le contrat `HsmClient` comme le fera la passerelle), `HsmSimulatorApplicationTest`.
+
+Réglages : `src/main/resources/application.properties` ; les secrets viennent des variables d'environnement `HSM_ACCESS_TOKEN` et `HSM_MASTER_KEY`.
+
+**`signing-gateway`**, **`workflow-server`** — paquets `io.flowwallet.gateway`, `io.flowwallet.workflow`
 
 | Classe | Rôle |
 |---|---|
@@ -191,10 +212,12 @@ Elle ne fait partie d'aucune application et n'est servie que par les tests (`too
 | `vectorgen/object_forms.py`, `config_chains.py`, `transactions.py` | Producteurs du lot 1 : forme des objets, chaînes de configuration, transactions |
 | `proof/java_tool.py` | Compile et appelle `ProofTool` (Java) |
 | `proof/chromium.py` | Construit, sert et pilote la page de preuve (Playwright) |
+| `proof/hsm.py` | Construit le HSM simulé, le lance comme un vrai processus sur un port libre, l'appelle |
 | `tests/conftest.py` | Fixtures : vecteurs, outil Java, Chromium |
 | `tests/test_vectors_python.py` | Vecteurs communs rejoués en Python |
 | `tests/test_proof_browser.py` | Vecteurs communs rejoués dans Chromium |
 | `tests/test_proof_cross.py` | Preuves croisées sur signatures fraîches |
+| `tests/test_hsm_simulator.py` | Le HSM simulé de l'extérieur : signature vérifiée par eth-account, refus sans jeton, redémarrage, refus de démarrer |
 | `tests/test_schemas.py` | Schémas JSON contre les vecteurs ; accord entre les schémas et le lecteur d'objets Java |
 | `tests/test_vectors_reproducible.py` | Les fichiers de vecteurs sont ceux que les producteurs écrivent |
 | `requirements.txt`, `pytest.ini` | Dépendances et réglages de pytest |
@@ -223,11 +246,11 @@ Ce qui n'est codé **qu'une fois**, en Java : la forme des objets (`ObjectReader
 
 | Où | Commande | Ce qui tourne |
 |---|---|---|
-| `backend/` | `./mvnw verify` | Vecteurs du protocole et des règles, démarrage des trois serveurs, transfert sur un nœud anvil, règle de cloisonnement |
+| `backend/` | `./mvnw verify` | Vecteurs du protocole et des règles, HSM simulé (unitaires et HTTP), démarrage des trois serveurs, transfert sur un nœud anvil, règle de cloisonnement |
 | `frontend/` | `ng test --watch=false` | Vecteurs sous Node, composants des deux applications |
-| racine | `pytest tools` | Vecteurs en Python et dans Chromium, schémas, preuves croisées, fichiers de vecteurs à jour |
+| racine | `pytest tools` | Vecteurs en Python et dans Chromium, schémas, preuves croisées, fichiers de vecteurs à jour, HSM simulé lancé comme un processus |
 
-`pytest tools` compile lui-même l'outil Java et la page de preuve : il n'a pas besoin d'une construction préalable, seulement de `source ./env.sh`.
+`pytest tools` compile lui-même l'outil Java, la page de preuve et le jar du HSM simulé : il n'a pas besoin d'une construction préalable, seulement de `source ./env.sh`.
 
 Un test qui a besoin d'un outil absent (anvil, Chromium) **échoue** avec un message qui dit quoi faire ; il n'est pas sauté en silence.
 

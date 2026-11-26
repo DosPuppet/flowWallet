@@ -17,7 +17,9 @@ Réseau local ou de test uniquement. Le HSM est simulé.
 - **Lot 0** (26/11/2026) : squelettes des cinq briques, protocole écrit, schémas, vecteurs de test, et preuves que Java, TypeScript (dans Chromium) et Python signent et vérifient les mêmes objets.
 - **Lot 1** (26/11/2026) : forme des objets et règles — chaîne de configuration approuvée par quorum, règles de publication, règles d'une transaction (quorums ordonnés, personnes distinctes, configuration inchangée), avec un code de refus et un vecteur de test par règle.
 
-Les serveurs n'appliquent pas encore ces règles : le HSM simulé, la passerelle, le serveur de workflows et les écrans viennent aux lots 2 à 7.
+- **Lot 2** (26/11/2026) : HSM simulé — créer une clé, lire une clé publique, signer un condensat ; clés chiffrées au repos, journal chaîné, jeton exigé, ni export ni import ni suppression.
+
+Les serveurs n'appliquent pas encore les règles : la passerelle, le serveur de workflows et les écrans viennent aux lots 3 à 7.
 
 ## Où lire quoi
 
@@ -27,6 +29,7 @@ Les serveurs n'appliquent pas encore ces règles : le HSM simulé, la passerelle
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Les composants et ce que chacun contient |
 | [docs/FLUX.md](docs/FLUX.md) | Workflows, flux et échanges entre composants |
 | [docs/PROTOCOL.md](docs/PROTOCOL.md) | Les objets signés : format, vérification, chaînage |
+| [docs/API.md](docs/API.md) | Les interfaces HTTP des serveurs |
 | [docs/CODE.md](docs/CODE.md) | L'organisation du code et ses conventions |
 | [docs/SECURITY.md](docs/SECURITY.md) | Le modèle de menace et les limites connues |
 | [docs/EXPLOITATION.md](docs/EXPLOITATION.md) | Installer, construire, tester, lancer |

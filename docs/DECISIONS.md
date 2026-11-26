@@ -153,3 +153,52 @@ Contrôle de sensibilité fait le 26/11/2026 : quatre règles ont été désacti
 
 - Règles de la connexion et de l'enrôlement : au lot 4, avec le serveur de workflows.
 - Durée de vie de l'ordre d'envoi : libre aujourd'hui.
+
+## Lot 2 — 26/11/2026
+
+Aucune version n'a changé ; aucune dépendance n'a été ajoutée (BouncyCastle et Jackson étaient déjà là).
+
+### 1. Choix faits en cours de lot
+
+**1.1 — Le point d'état reste ouvert, tout le reste exige le jeton.** C'était la question laissée par la décision 3.8 du lot 0. `GET /hsm/v1/status` ne dit rien des clés et sert au lancement local ; tout autre chemin, même inconnu, répond `401` sans jeton. Le filtre refuse par défaut : une route ajoutée plus tard sera protégée sans qu'on y pense.
+
+**1.2 — Jeton de service statique**, dans l'en-tête `Authorization: Bearer` seulement, 32 caractères au moins, comparé en temps constant. Pas de valeur par défaut : le service ne démarre pas sans lui. Pas de Spring Security : un seul filtre, lisible d'un coup d'œil. Le TLS mutuel reste pour plus tard (limite 6).
+
+**1.3 — Clé maîtresse de 32 octets, donnée par l'environnement.** Elle chiffre directement chaque clé privée (AES-256-GCM, vecteur d'initialisation aléatoire par clé) ; aucune dérivation n'est nécessaire puisqu'elle est déjà une clé de 256 bits tirée au hasard. La référence et la clé publique sont liées au chiffré ; une marque de contrôle fait reconnaître une mauvaise clé maîtresse même sur un magasin vide.
+
+**1.4 — Les clés privées ne restent pas déchiffrées en mémoire** : le magasin les déchiffre à chaque signature et le tableau est effacé aussitôt. C'est plus près du comportement d'un vrai HSM et cela coûte un déchiffrement par signature.
+
+**1.5 — Signature déterministe (RFC 6979)**, et rendue telle quelle : ni forme basse de `s`, ni indice de récupération. Le HSM simulé ne doit rien savoir d'Ethereum, pour que la passerelle soit écrite comme elle devra l'être face à un Thales Luna.
+
+**1.6 — Journal en lignes JSON chaînées**, écrit avant le résultat de chaque opération, vérifié en entier au démarrage. Les appels refusés y figurent aussi. Sa fin n'est pas protégée (limite 11 de `SECURITY.md`).
+
+**1.7 — Le service refuse de démarrer plutôt que de réparer.** Magasin illisible, clé maîtresse qui ne le déchiffre pas, entrée incohérente, journal dont la chaîne est rompue : arrêt, avec un message qui dit quoi. Un HSM qui recréerait un magasin vide en silence ferait perdre les comptes sans prévenir.
+
+**1.8 — Octets en hexadécimal sur l'interface du HSM** (clé publique, condensat, signature), sans préfixe. C'est l'écriture d'usage pour ces valeurs côté Ethereum ; le base64url reste celle des objets signés du protocole.
+
+**1.9 — Référence de clé** : `ref-` suivi de 32 chiffres hexadécimaux aléatoires. Pas `key-` : sous cette forme, une référence a l'allure d'une clé d'API Mailgun, et la protection contre les secrets de GitHub refuse l'envoi des commits qui en citent une en exemple (constaté le 27/11/2026). Une référence d'une autre forme est refusée avant même de consulter le magasin, et n'est pas recopiée au journal.
+
+**1.10 — Pas d'opération de liste.** Le contrat a trois opérations ; les références créées sont connues de la passerelle et inscrites dans la configuration.
+
+**1.11 — Le connecteur HTTP de la passerelle vient au lot 3.** Le lot 2 livre le serveur. Ses tests jouent déjà le contrat `HsmClient` à travers HTTP (`HttpHsmClient`, dans les sources de test), ce qui prouve que le contrat tient de bout en bout ; le connecteur de production sera écrit avec la passerelle, qui détient le jeton.
+
+### 2. Critère d'acceptation du lot
+
+| Critère du plan | Tenu par |
+|---|---|
+| Les trois opérations | `HsmApiTest` (à travers HTTP), `KeyVaultTest` ; signatures comparées à eth-account (`Secp256k1Test`) et vérifiées par eth-account sur le service lancé comme un processus (`test_hsm_simulator.py`) |
+| Clés chiffrées au repos | `EncryptedKeyStoreTest` : la clé privée n'est pas lisible dans le fichier ; autre clé maîtresse, chiffré retouché, entrées échangées, clé publique remplacée : refusés |
+| Journal | `JournalTest`, `KeyVaultTest` : une ligne par opération, pas de signature sans ligne, retouche détectée |
+| Aucune opération d'export, d'import ou de suppression | `HsmApiTest` : le service expose exactement quatre routes (les trois opérations et le point d'état), et douze tentatives d'autres opérations avec le jeton donnent 404 ou 405 ; `KeyVaultTest` : le coffre n'a que les trois méthodes du contrat |
+| Appel sans jeton refusé | `HsmApiTest` : onze chemins sans jeton, sept en-têtes faux, jeton dans l'adresse ou dans le corps ; tous donnent 401 et une ligne au journal, sans créer de clé ni signer |
+
+84 tests Java dans `hsm-simulator`, 11 tests Python qui lancent le service.
+
+### 3. Écarts par rapport au plan
+
+Aucun. `docs/API.md` est ajouté pour décrire les interfaces HTTP au fur et à mesure qu'elles existent.
+
+### 4. Questions ouvertes
+
+- Où ranger le jeton et la clé maîtresse en local : au lot 7, avec le lancement en une commande (`var/`, hors git).
+- Sauvegarde du magasin de clés et rotation des secrets : hors du prototype ; à traiter avec le HSM cible.

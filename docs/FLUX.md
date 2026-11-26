@@ -1,6 +1,6 @@
 # Workflows, flux et échanges
 
-État au lot 1 (26/11/2026). Ce document décrit qui parle à qui, dans quel ordre et avec quels objets. Le format de ces objets est dans `PROTOCOL.md` ; les composants sont décrits dans `ARCHITECTURE.md`.
+État au lot 2 (26/11/2026). Ce document décrit qui parle à qui, dans quel ordre et avec quels objets. Le format de ces objets est dans `PROTOCOL.md` ; les composants sont décrits dans `ARCHITECTURE.md`.
 
 Chaque flux porte son état :
 
@@ -12,7 +12,7 @@ Chaque flux porte son état :
 |---|---|
 | 1. Signer un objet dans le navigateur | Prouvé au lot 0 (bibliothèque partagée) ; écrans au lot 5 |
 | 2. Vérifier un objet signé | Prouvé au lot 0 dans les trois langages |
-| 3. Signer et diffuser une transaction Ethereum | Prouvé au lot 0 (couche Ethereum, HSM de test) ; passerelle au lot 3 |
+| 3. Signer et diffuser une transaction Ethereum | Prouvé au lot 0 (couche Ethereum) et au lot 2 (HSM simulé) ; passerelle au lot 3 |
 | 4. Publier une version de configuration | Règles codées au lot 1 ; échanges prévus (lots 3, 4, 6) |
 | 5. Enrôler une personne, se connecter | Prévu (lots 4, 5) |
 | 6. Transaction de bout en bout | Règles codées au lot 1 ; échanges prévus (lots 2 à 5) |
@@ -105,7 +105,47 @@ Prouvé au lot 0 :
 - `Eip1559VectorsTest` : la transaction assemblée est identique, à l'octet près, à celle que produit eth-account (Python) pour la même clé, que le HSM rende `s` en forme basse ou haute ;
 - `LocalNodeTransferIT` : un nœud local (anvil) accepte un transfert de 0,25 ETH signé par un HSM de test qui ne voit que le condensat ; les soldes et le nonce changent comme attendu ; une signature faite par une autre clé n'atteint jamais le nœud.
 
+Prouvé au lot 2, côté HSM :
+
+- `HsmApiTest` : les trois opérations à travers HTTP, le refus de tout appel sans jeton, l'absence de toute autre opération ;
+- `Secp256k1Test` : pour la même clé et le même condensat, le HSM simulé rend la signature d'eth-account, à la forme de `s` près ;
+- `tools/tests/test_hsm_simulator.py` : le service lancé comme un vrai processus signe le condensat d'une transaction, et eth-account retrouve dans la transaction assemblée l'adresse de la clé.
+
 Au lot 3, la passerelle ajoutera ce qui entoure ce noyau : verrou du compte, réservation du nonce, enregistrement de la transaction non signée puis signée avant diffusion, reprise après un arrêt brutal.
+
+### L'échange avec le HSM
+
+```mermaid
+sequenceDiagram
+    participant GW as Passerelle
+    participant F as HSM : filtre d'accès
+    participant V as HSM : coffre
+    participant J as Journal
+    participant S as Magasin chiffré
+
+    GW->>F: POST /hsm/v1/keys/{ref}/sign, jeton, condensat
+    alt jeton absent ou faux
+        F->>J: REFUSED_UNAUTHORIZED
+        F-->>GW: 401 HSM_UNAUTHORIZED
+    else jeton juste
+        F->>V: signer(ref, condensat)
+        V->>S: la référence existe ?
+        alt référence inconnue ou condensat mal formé
+            V->>J: REFUSED_KEY_UNKNOWN ou REFUSED_DIGEST_INVALID
+            V-->>GW: 404 ou 400
+        else
+            V->>J: DIGEST_SIGNED (référence, condensat)
+            Note over V,J: la ligne est sur le disque avant toute signature
+            V->>S: déchiffrer la clé privée
+            V->>V: signer, puis effacer la clé de la mémoire
+            V-->>GW: 200 signature r || s
+        end
+    end
+```
+
+Le HSM ne sait rien de la transaction : il reçoit 32 octets et en rend 64. Le journal garde quelle clé a signé quel condensat, et à quel instant ; c'est la passerelle (lot 3) qui gardera le lien entre ce condensat et la transaction.
+
+Création d'une clé : le coffre tire la clé, l'écrit chiffrée dans le magasin (fichier réécrit d'un coup), consigne `KEY_CREATED` avec la clé publique, puis rend la référence. La passerelle lit ensuite la clé publique, en déduit l'adresse du compte, et les administrateurs inscrivent référence et adresse dans une version de configuration (flux 4).
 
 ## 4. Publier une version de configuration
 

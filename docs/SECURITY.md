@@ -1,6 +1,6 @@
 # Sécurité — modèle de menace
 
-Écrite au lot 0, mise à jour au lot 1 (26/11/2026). Elle est complétée à chaque lot : un contrôle n'y est déclaré « en place » que lorsqu'un test le prouve.
+Écrite au lot 0, mise à jour aux lots 1 et 2 (26/11/2026). Elle est complétée à chaque lot : un contrôle n'y est déclaré « en place » que lorsqu'un test le prouve.
 
 ## 1. Ce que l'on protège
 
@@ -38,7 +38,7 @@
 | Faire vivre une intention au-delà de sa durée | Expiration, durée de vie maximale, date de création crédible | En place (lot 1) : `TX_INTENT_EXPIRED`, `TX_INTENT_LIFETIME`, `TX_INTENT_NOT_YET_VALID` |
 | Faire signer par une clé non inscrite | La clé de vérification vient de la configuration, jamais de l'objet | En place (lot 0) : `ENV_KEY_UNKNOWN` |
 | Exploiter deux lectures différentes d'un même texte | JSON strict, base64url strict, trois analyseurs accordés par des vecteurs communs | En place (lot 0) |
-| Appeler le HSM directement | Aucune dépendance ni jeton menant au HSM ; la construction l'interdit | Dépendances : en place (lot 0). Jetons : lots 2 et 3 |
+| Appeler le HSM directement | Aucune dépendance ni jeton menant au HSM ; la construction l'interdit ; le HSM refuse tout appel sans jeton | En place (lots 0 et 2) : `HSM_UNAUTHORIZED`. Le jeton n'est remis qu'à la passerelle (lot 3) |
 | Publier une configuration de son cru | Chaîne depuis l'ancre, approbations du quorum des administrateurs de la version précédente | Règles en place (lot 1) : `CFG_*`. Ancre inscrite dans la passerelle : lot 3 |
 | Publier une configuration piégée (un administrateur dans un groupe, une clé pour deux personnes, un workflow qu'une seule personne peut dérouler) | Règles de publication | En place (lot 1) : `CFG_ADMIN_IN_GROUP`, `CFG_KEY_SHARED`, `CFG_WORKFLOW_UNSATISFIABLE` |
 | Figer les applications sur une ancienne configuration | Les applications lisent la version courante auprès de la passerelle | Lots 3, 5, 6 |
@@ -54,7 +54,23 @@
 | Extraction de la clé par un script de la page | Clé importée non extractible ; en clair le temps d'une signature seulement | Bibliothèque en place (lot 0) ; écrans au lot 5 |
 | Signature à l'insu de la personne | Mot de passe redemandé à chaque signature ; l'écran affiche les octets signés | Lot 5 |
 
-## 5. Signature de la transaction
+## 5. HSM simulé
+
+| Menace | Mesure | État |
+|---|---|---|
+| Appel par un autre que la passerelle | Jeton exigé sur tout chemin sauf le point d'état ; comparé en temps constant ; accepté dans l'en-tête seulement ; refus consigné | En place (lot 2) |
+| Sortie d'une clé par l'interface | Trois opérations seulement : ni export, ni import, ni suppression, ni liste. Aucune méthode du code ne rend une clé privée hors du service | En place (lot 2) : `HsmApiTest`, `KeyVaultTest` |
+| Vol du fichier des clés | Chaque clé privée chiffrée en AES-256-GCM sous une clé maîtresse qui n'est pas sur le disque avec lui | En place (lot 2) |
+| Fichier des clés retouché (clé remplacée, entrées échangées) | Chiffrement authentifié ; référence et clé publique liées au chiffré ; tout est revérifié au démarrage | En place (lot 2) : le service ne démarre pas |
+| Démarrage sur de mauvais secrets | Pas de valeur par défaut ; service arrêté si le jeton ou la clé maîtresse manque, est mal formé, ou ne déchiffre pas le magasin | En place (lot 2) |
+| Signature sans trace | Ligne de journal forcée sur le disque avant la signature ; si elle ne peut pas être écrite, pas de signature | En place (lot 2) |
+| Journal retouché | Lignes chaînées par leur empreinte, chaîne vérifiée au démarrage | En place (lot 2), avec la limite 11 |
+| Clé révélée par un aléa défaillant | Signature déterministe (RFC 6979) | En place (lot 2) |
+| Fuite d'un secret dans les traces | Ni le jeton ni la clé maîtresse ne sont écrits, y compris dans les messages d'erreur de démarrage | En place (lot 2) |
+
+Ce que le HSM simulé ne fait pas, par conception : il ne vérifie aucune règle. Qui détient le jeton fait signer ce qu'il veut. Toute la valeur du dispositif tient donc à ce que la passerelle soit seule à le détenir et vérifie tout avant d'appeler.
+
+## 6. Signature de la transaction
 
 | Menace | Mesure | État |
 |---|---|---|
@@ -62,10 +78,10 @@
 | Transaction refusée ou malléable (forme haute de `s`) | `s` ramené à sa forme basse | En place (lot 0) |
 | Transaction différente de l'intention | La passerelle construit la transaction à partir de l'intention approuvée ; ni le navigateur ni le serveur de workflows ne la fournissent | Lot 3 |
 
-## 6. Limites connues du prototype
+## 7. Limites connues du prototype
 
 1. **Le code du wallet est servi par un serveur.** Un serveur web compromis peut livrer un code qui vole le mot de passe. La YubiKey réduit ce risque dans la cible.
-2. **Le HSM est simulé** : la clé est dans un logiciel.
+2. **Le HSM est simulé** : la clé est dans un logiciel. Elle est chiffrée sur le disque, mais en clair dans la mémoire du service le temps d'une signature, et la clé maîtresse est dans son environnement : qui lit la mémoire ou l'environnement du processus a les clés.
 3. **La passerelle est un composant de confiance.**
 4. **Un rejet est appliqué par le serveur** : un serveur compromis pourrait l'ignorer si le quorum est atteint par d'autres. Il en va de même de l'**annulation** par le créateur : le serveur peut ne pas la transmettre. La passerelle refuse un dossier qui contient un rejet, mais ne peut pas savoir qu'on lui en a retiré un.
 5. **La clé d'un utilisateur est liée à un navigateur** ; fichier d'export et mot de passe perdus, il faut un nouvel enrôlement.
@@ -77,3 +93,9 @@ S'y ajoutent, au lot 0 :
 
 9. **Les serveurs n'ont encore ni authentification ni règle métier** : ce sont des squelettes qui ne répondent que sur leur point d'état. Les règles existent (lot 1) mais aucun serveur ne les appelle encore.
 10. **Les clés de `protocol/vectors/` sont publiques.** Elles ne servent qu'aux tests et ne doivent jamais être inscrites dans une configuration réelle ni recevoir de fonds.
+
+S'y ajoutent, au lot 2 :
+
+11. **La fin du journal du HSM n'est pas protégée.** Une ligne retouchée ou retirée au milieu casse la chaîne ; la dernière ligne, elle, peut être retouchée, et la fin du journal coupée, sans que cela se voie. Il y faudrait un témoin gardé hors de la machine.
+12. **Pas de sauvegarde ni de rotation.** Le fichier des clés perdu, ou la clé maîtresse perdue, les clés des comptes le sont aussi ; la clé maîtresse et le jeton ne se changent pas sans intervention manuelle.
+13. **Les appels refusés sont consignés** : un appelant local sans jeton peut faire grossir le journal. Sans conséquence tant que le service n'écoute que sur `127.0.0.1`.

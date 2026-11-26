@@ -6,15 +6,29 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Path;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
-/** Le service démarre et répond sur son point d'état. */
+/** Le service démarre avec ses deux secrets et répond sur son point d'état, sans jeton. */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 class HsmSimulatorApplicationTest {
+
+    @TempDir
+    static Path dataDir;
+
+    @DynamicPropertySource
+    static void settings(DynamicPropertyRegistry registry) {
+        registry.add("hsm.access-token", () -> TestSecrets.ACCESS_TOKEN);
+        registry.add("hsm.master-key", () -> TestSecrets.MASTER_KEY);
+        registry.add("hsm.data-dir", () -> dataDir.toString());
+    }
 
     @Value("${local.server.port}")
     private int port;
@@ -26,6 +40,6 @@ class HsmSimulatorApplicationTest {
                 HttpResponse.BodyHandlers.ofString());
 
         assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(response.body()).contains("\"service\":\"hsm-simulator\"").contains("\"status\":\"UP\"");
+        assertThat(response.body()).isEqualTo("{\"service\":\"hsm-simulator\",\"status\":\"UP\"}");
     }
 }

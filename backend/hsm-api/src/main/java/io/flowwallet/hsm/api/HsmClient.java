@@ -9,6 +9,8 @@ package io.flowwallet.hsm.api;
  *
  * <p>Le prototype branche ici le HSM simulé ; un connecteur Thales Luna pourra le remplacer
  * sans toucher au reste de la passerelle.
+ *
+ * <p>Toute opération refusée lève une {@link HsmException}, qui dit pourquoi.
  */
 public interface HsmClient {
 
@@ -24,6 +26,7 @@ public interface HsmClient {
      *
      * @param keyRef référence rendue par {@link #createKey()}
      * @return le point public non compressé, 65 octets ({@code 0x04 || X || Y})
+     * @throws HsmException {@code KEY_UNKNOWN} si la référence ne désigne aucune clé
      */
     byte[] publicKey(String keyRef);
 
@@ -36,6 +39,7 @@ public interface HsmClient {
      * @param keyRef référence de la clé
      * @param digest condensat de 32 octets, déjà calculé par l'appelant
      * @return la signature brute, 64 octets ({@code r || s}, 32 octets chacun, gros-boutiste)
+     * @throws HsmException {@code KEY_UNKNOWN} ou {@code DIGEST_INVALID}
      */
     byte[] signDigest(String keyRef, byte[] digest);
 }

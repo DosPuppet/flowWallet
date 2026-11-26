@@ -1,6 +1,6 @@
 # Architecture de l'application
 
-État au lot 1 (26/11/2026). Ce document décrit les composants, ce que chacun contient et ce qui les sépare. Les échanges entre eux sont dans `FLUX.md`, l'organisation du code dans `CODE.md`, le format des objets signés dans `PROTOCOL.md`.
+État au lot 2 (26/11/2026). Ce document décrit les composants, ce que chacun contient et ce qui les sépare. Les échanges entre eux sont dans `FLUX.md`, l'organisation du code dans `CODE.md`, le format des objets signés dans `PROTOCOL.md`.
 
 ## 1. Vue d'ensemble
 
@@ -102,8 +102,12 @@ Serveur Spring Boot. `127.0.0.1:8083`, préfixe `/hsm/v1`.
 | | |
 |---|---|
 | Rôle | Faire office de HSM |
-| Contenu actuel | Application qui démarre ; `GET /hsm/v1/status` |
-| Prévu (lot 2) | `/hsm/v1/keys`, `/keys/{ref}/public`, `/keys/{ref}/sign` ; clés chiffrées au repos ; journal |
+| Contenu actuel (lot 2) | Les trois opérations : `POST /hsm/v1/keys`, `GET /hsm/v1/keys/{ref}/public`, `POST /hsm/v1/keys/{ref}/sign` ; point d'état. Interface décrite dans `API.md` |
+| Accès | Jeton de service dans l'en-tête `Authorization` ; tout appel sans jeton est refusé et consigné. Seul le point d'état est ouvert |
+| Clés | secp256k1, créées dans le service ; chacune chiffrée au repos en AES-256-GCM sous une clé maîtresse ; déchiffrée le temps d'une signature seulement |
+| Journal | Une ligne par opération, acceptée ou refusée, écrite avant le résultat ; lignes chaînées par leur empreinte |
+| Démarrage | Refusé sans les deux secrets (jeton, clé maîtresse), sur un magasin que la clé maîtresse ne déchiffre pas, ou sur un journal altéré |
+| Ce qu'il n'a pas | Ni liste, ni export, ni import, ni suppression de clé ; aucune règle : il signe ce que le porteur du jeton lui présente |
 | Remplacement | La passerelle l'appelle à travers l'interface `HsmClient` (`backend/hsm-api`) : un connecteur Thales Luna pourra prendre sa place |
 
 ### 3.7 Bibliothèques Java
@@ -113,7 +117,7 @@ Serveur Spring Boot. `127.0.0.1:8083`, préfixe `/hsm/v1`.
 | `custody-protocol` | Enveloppe, objets, JSON strict | Lecture JSON stricte, base64url, empreintes, enveloppe (lecture et vérification ES256 par le JDK) ; depuis le lot 1, les huit types d'objets et le contrôle de leur forme. Aucune dépendance |
 | `custody-rules` | Chaîne de configuration, règles de publication, workflow, vérification du dossier | Depuis le lot 1 : chaîne vérifiée depuis l'ancre, règles de publication, règles d'une transaction objet par objet et dossier complet, avancement. Pur : ni base, ni réseau, ni horloge |
 | `chain-evm` | Couche Ethereum ; seul module avec web3j | Construction d'un transfert EIP-1559, condensat, assemblage d'une signature externe (forme basse de `s`, indice de récupération, contrôle de l'adresse), accès JSON-RPC |
-| `hsm-api` | Contrat d'interface du HSM | Interface `HsmClient` : créer une clé, lire une clé publique, signer un condensat |
+| `hsm-api` | Contrat d'interface du HSM | Interface `HsmClient` : créer une clé, lire une clé publique, signer un condensat ; `HsmException` et ses raisons de refus |
 
 ### 3.8 Protocole — `protocol/`
 
@@ -142,11 +146,14 @@ Python. Ne fait partie d'aucun serveur.
 | Clé d'un utilisateur ou d'un administrateur | Navigateur (IndexedDB), chiffrée ; fichier d'export chez la personne | 5 |
 | Brouillons, objets signés, tâches, journal | Base du serveur de workflows | 4 |
 | Chaîne de configuration vérifiée, exécutions | Base de la passerelle, accessible à elle seule | 3 |
-| Clés des comptes | Fichier chiffré du HSM simulé | 2 |
+| Clés des comptes | Magasin chiffré du HSM simulé : `var/hsm/keystore.json` | 2 — en place |
+| Journal du HSM | `var/hsm/journal.jsonl` | 2 — en place |
+
+Le HSM simulé n'a pas de base de données : deux fichiers dans son dossier, réservés à leur propriétaire, dont le format est dans `API.md` (section 1.6). Les trois autres lignes sont à venir.
 
 Chaque service a sa base PostgreSQL. Celle de la passerelle lui est réservée : sinon le serveur de workflows pourrait effacer la trace d'une transaction exécutée et la rejouer. En local, PostgreSQL est embarqué et les données vont sous `var/` (hors git) ; voir `DECISIONS.md`, décision 3.7.
 
-Au lot 1, aucun service n'a encore de base.
+Au lot 2, ni la passerelle ni le serveur de workflows n'ont encore de base.
 
 ## 5. Version locale
 
@@ -158,7 +165,7 @@ Tout tourne sur le poste, à l'écoute de `127.0.0.1` seulement.
 | Concepteur | `http://localhost:4201` | Servi par `ng serve designer` |
 | Serveur de workflows | `http://127.0.0.1:8081` | Démarre, répond sur `/api/status` |
 | Passerelle de signature | `http://127.0.0.1:8082` | Démarre, répond sur `/gateway/v1/status` |
-| HSM simulé | `http://127.0.0.1:8083` | Démarre, répond sur `/hsm/v1/status` |
+| HSM simulé | `http://127.0.0.1:8083` | Complet : les trois opérations, avec jeton |
 | Nœud Ethereum local | `http://127.0.0.1:8545` (anvil) | Lancé par les tests de `chain-evm` sur un port libre |
 
 `http://localhost` est traité par le navigateur comme une origine sécurisée : WebCrypto y fonctionne sans certificat (vérifié dans Chromium par `tools/tests/test_proof_browser.py`).
@@ -171,7 +178,7 @@ Ce que la version locale ne prouve pas : le cloisonnement réseau entre les serv
 |---|---|---|
 | 0 — Socle et preuves | Squelettes, protocole écrit, schémas, vecteurs, preuves croisées | **Fait** |
 | 1 — Protocole et règles | `custody-protocol` complet, `custody-rules` | **Fait** |
-| 2 — HSM simulé | Les trois opérations, clés chiffrées, journal | À faire |
+| 2 — HSM simulé | Les trois opérations, clés chiffrées, journal | **Fait** |
 | 3 — Passerelle | Contrôles 0 à 13, exécutions reprenables | À faire |
 | 4 — Serveur de workflows | API, cycle de vie, journal | À faire |
 | 5 — Wallet | Écrans de l'utilisateur | À faire |

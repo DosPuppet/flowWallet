@@ -167,7 +167,7 @@ flowWallet/
     proof-harness/        page de preuve : la bibliothèque partagée exercée dans Chromium par les tests
   tools/                  Python : implémentation indépendante du protocole, vecteurs, jeu de démonstration, tests API et navigateur (Playwright), lancement local
   var/                    données locales (bases, clés du HSM simulé, journaux) ; hors git
-  docs/                   PROTOCOL.md, ARCHITECTURE.md, FLUX.md, CODE.md, SECURITY.md (modèle de menace), DECISIONS.md, EXPLOITATION.md
+  docs/                   PROTOCOL.md, ARCHITECTURE.md, FLUX.md, API.md, CODE.md, SECURITY.md (modèle de menace), DECISIONS.md, EXPLOITATION.md
 ```
 
 - **Persistance** : PostgreSQL, une base par service, embarqué en local ou en conteneur Docker. Schémas gérés par Flyway. Le HSM simulé range ses clés dans un fichier chiffré.
@@ -242,4 +242,5 @@ Déjà vérifié à l'installation : JDK 25 complet, Angular CLI 22.3.0, nœud l
 - Versions figées, vérifications, choix et écarts : `docs/DECISIONS.md`.
 - Documentation ajoutée à la demande du 26/11/2026 : `docs/ARCHITECTURE.md`, `docs/FLUX.md`, `docs/CODE.md`.
 - **Lot 1 terminé.** Objets et contrôle de leur forme ; chaîne de configuration, règles de publication, règles d'une transaction et vérification du dossier dans `custody-rules`. Un vecteur au moins et un code de refus par règle (272 vecteurs, 62 codes) ; vecteurs construits par l'outillage Python, indépendant du code Java. L'annulation par le créateur est devenue un objet signé (`docs/DECISIONS.md`, lot 1).
-- Dépôt git : lot 0 commité et envoyé sur `origin` ; lot 1 commité sur `main`. Le lot 2 démarre à votre signal.
+- **Lot 2 terminé.** HSM simulé : les trois opérations à travers HTTP, clés chiffrées au repos sous une clé maîtresse, journal chaîné écrit avant chaque résultat, jeton exigé sur tout sauf le point d'état. Aucune opération d'export, d'import ou de suppression ; tout appel sans jeton est refusé et consigné (`docs/DECISIONS.md`, lot 2 ; interface dans `docs/API.md`).
+- Dépôt git : lots 0 à 2 commités sur `main`. Le lot 3 démarre à votre signal.

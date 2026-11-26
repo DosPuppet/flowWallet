@@ -18,6 +18,7 @@ Pile : Java / Spring Boot, Angular, Python pour l'outillage et les tests.
 2. `docs/` : la documentation du code, tenue à jour à chaque lot.
    - `PROTOCOL.md` : objets signés, vérification, chaînage, codes de refus ;
    - `ARCHITECTURE.md` : composants et leur contenu ; `FLUX.md` : workflows, flux, échanges ; `CODE.md` : organisation du code et conventions ;
+   - `API.md` : interfaces HTTP des serveurs ;
    - `DECISIONS.md` : versions figées, vérifications, choix, écarts ; `SECURITY.md` ; `EXPLOITATION.md` : construire, tester, lancer.
 3. `documents/HISTORIQUE.md` : d'où vient le projet, décisions en vigueur, pistes abandonnées, statut de chaque document.
 4. `documents/` : orientation du commanditaire (PDF), plans et synthèses antérieurs, transcription de la session d'origine dans `documents/historique/`.
@@ -30,7 +31,8 @@ Au 26/11/2026 :
 
 - **Lot 0 terminé** : squelettes, protocole écrit, schémas, vecteurs, preuves croisées Java / TypeScript / Python, transaction EIP-1559 sur nœud local. Commité et envoyé sur `origin` par l'utilisateur.
 - **Lot 1 terminé**, commité sur `main` (envoi sur `origin` à faire par l'utilisateur) : objets et contrôle de leur forme (`custody-protocol`, paquet `objects`), règles (`custody-rules` : `ConfigChain`, `ConfigRules`, `TransactionRules`), vecteurs de règles construits par `tools/vectorgen/`.
-- Le lot 2 (HSM simulé) démarre sur demande explicite.
+- **Lot 2 terminé**, commité sur `main` (envoi sur `origin` à faire par l'utilisateur) : HSM simulé complet (`hsm-simulator` : `KeyVault`, `EncryptedKeyStore`, `Journal`, `AccessTokenFilter`, `KeysController`), interface dans `docs/API.md`. Il ne démarre qu'avec `HSM_ACCESS_TOKEN` et `HSM_MASTER_KEY`.
+- Le lot 3 (passerelle) démarre sur demande explicite.
 
 Depuis cette session, l'accès SSH à GitHub ne fonctionne pas : l'utilisateur envoie lui-même.
 
@@ -57,3 +59,4 @@ Vérification complète : `(cd backend && ./mvnw verify)`, `(cd frontend && ng t
 - L'enveloppe, le JSON strict et le fichier de clé ont trois implémentations (Java, TypeScript, Python) qui doivent passer les mêmes vecteurs. La forme des objets et les règles ne sont codées qu'en Java ; leurs vecteurs sont construits par l'outillage Python, qui ne doit contenir aucune règle.
 - Les producteurs de vecteurs sont déterministes : après tout changement, `python tools/gen_vectors.py`, puis les trois suites.
 - Arrêter un processus lancé pour un essai par son numéro, jamais par un motif de nom (`pkill -f`).
+- Aucun secret n'a de valeur par défaut dans le code ni dans les fichiers de réglages : un service qui en manque ne démarre pas. Les secrets des tests sont dans les sources de test et marqués comme publics.
