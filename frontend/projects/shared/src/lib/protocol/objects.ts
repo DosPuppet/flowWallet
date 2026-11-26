@@ -155,6 +155,17 @@ export interface SendOrderContent extends SignedContent {
   exp: number;
 }
 
+/**
+ * Annulation d'une transaction par son créateur.
+ *
+ * Comme le rejet, elle est appliquée par le serveur de workflows.
+ */
+export interface CancellationContent extends SignedContent {
+  typ: 'custody.cancellation';
+  intent: string;
+  comment?: string;
+}
+
 /** Identifiant aléatoire d'un objet : 16 octets en base64url. */
 export function newObjectId(): string {
   return encodeBase64Url(randomBytes(16));

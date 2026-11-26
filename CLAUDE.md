@@ -26,7 +26,13 @@ Le dossier `documents/` est local : il est exclu de git et ne doit pas y être a
 
 ## État
 
-Au 26/11/2026 : **lot 0 terminé** (squelettes, protocole écrit, schémas, vecteurs, preuves croisées Java / TypeScript / Python, transaction EIP-1559 sur nœud local). Dépôt git : lot 0 commité sur `main` ; `origin` déclaré (`git@github.com:DosPuppet/flowWallet.git`), rien n'y a été envoyé. Le lot 1 démarre sur demande explicite.
+Au 26/11/2026 :
+
+- **Lot 0 terminé** : squelettes, protocole écrit, schémas, vecteurs, preuves croisées Java / TypeScript / Python, transaction EIP-1559 sur nœud local. Commité et envoyé sur `origin` par l'utilisateur.
+- **Lot 1 terminé**, commité sur `main` (envoi sur `origin` à faire par l'utilisateur) : objets et contrôle de leur forme (`custody-protocol`, paquet `objects`), règles (`custody-rules` : `ConfigChain`, `ConfigRules`, `TransactionRules`), vecteurs de règles construits par `tools/vectorgen/`.
+- Le lot 2 (HSM simulé) démarre sur demande explicite.
+
+Depuis cette session, l'accès SSH à GitHub ne fonctionne pas : l'utilisateur envoie lui-même.
 
 Vérification complète : `(cd backend && ./mvnw verify)`, `(cd frontend && ng test --watch=false && ng build wallet && ng build designer)`, `pytest tools`.
 
@@ -47,5 +53,7 @@ Vérification complète : `(cd backend && ./mvnw verify)`, `(cd frontend && ng t
 - Les objets signés, les règles et les contrôles de la passerelle suivent le plan ; tout écart se note dans `docs/DECISIONS.md`.
 - Pas de mode « à blanc » ni de contournement dans le chemin de signature.
 - Les faits non vérifiés (versions, noms d'API) se vérifient par un essai avant d'être écrits comme acquis.
-- Le protocole a trois implémentations (Java, TypeScript, Python) : tout changement passe par `docs/PROTOCOL.md`, puis par un vecteur dans `protocol/vectors/` que les trois doivent passer.
+- `docs/PROTOCOL.md` fait foi : tout changement du protocole passe par ce texte, puis par un vecteur dans `protocol/vectors/`, puis par le code (marche à suivre dans `docs/CODE.md`, section 8).
+- L'enveloppe, le JSON strict et le fichier de clé ont trois implémentations (Java, TypeScript, Python) qui doivent passer les mêmes vecteurs. La forme des objets et les règles ne sont codées qu'en Java ; leurs vecteurs sont construits par l'outillage Python, qui ne doit contenir aucune règle.
+- Les producteurs de vecteurs sont déterministes : après tout changement, `python tools/gen_vectors.py`, puis les trois suites.
 - Arrêter un processus lancé pour un essai par son numéro, jamais par un motif de nom (`pkill -f`).

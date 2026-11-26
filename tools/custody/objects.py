@@ -131,3 +131,13 @@ def send_order(
         "validations": sorted(validations),
         "exp": exp,
     }
+
+
+def cancellation(
+    signer: str, iat: int, *, intent_hash: str, comment: str | None = None, ident: str | None = None
+) -> dict:
+    """Annulation d'une transaction par son créateur."""
+    content = _base("custody.cancellation", signer, iat, ident) | {"intent": intent_hash}
+    if comment is not None:
+        content["comment"] = comment
+    return content

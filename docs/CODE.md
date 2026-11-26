@@ -1,6 +1,6 @@
 # Architecture du code
 
-État au lot 0 (26/11/2026). Ce document dit où se trouve chaque chose dans le dépôt, comment les modules dépendent les uns des autres et quelles conventions suit le code. Les composants vus de l'extérieur sont dans `ARCHITECTURE.md`.
+État au lot 1 (26/11/2026). Ce document dit où se trouve chaque chose dans le dépôt, comment les modules dépendent les uns des autres et quelles conventions suit le code. Les composants vus de l'extérieur sont dans `ARCHITECTURE.md`.
 
 ## 1. Arborescence
 
@@ -49,6 +49,7 @@ Règles de dépendance :
 - `workflow-server` ne dépend ni de `hsm-api`, ni de `chain-evm`, ni de web3j, même indirectement. La règle `bannedDependencies` du plugin enforcer fait échouer la construction dans le cas contraire (`workflow-server/pom.xml`).
 - web3j n'apparaît que dans `chain-evm`.
 - `custody-protocol` n'a aucune dépendance en production : la vérification n'utilise que le JDK.
+- `custody-rules` ne dépend que de `custody-protocol` : les règles restent pures (ni Spring, ni base, ni réseau).
 - Les serveurs ne signent jamais d'objet du protocole : le code de signature Java n'existe que dans les sources de test.
 
 ### 2.2 Contenu des modules
@@ -69,9 +70,31 @@ Règles de dépendance :
 | `Es256` | Clé publique P-256 à partir du point brut ; vérification d'une signature brute par le JDK |
 | `ErrorCode`, `ProtocolException` | Codes de refus et exception qui les porte |
 
-Tests : `StrictJsonVectorsTest`, `EnvelopeVectorsTest` (vecteurs communs), `JoseCrossCheckTest` (contre-vérification par Nimbus), `ProofTool` (outil en ligne de commande appelé par les tests Python ; il sait signer, et pour cette raison reste dans les sources de test).
+Paquet `io.flowwallet.custody.protocol.objects` (lot 1) — les objets et le contrôle de leur forme :
 
-**`custody-rules`** — paquet `io.flowwallet.custody.rules`. Vide au lot 0.
+| Classe | Rôle |
+|---|---|
+| `SignedObject`, `ObjectHeader` | Ce que tous les objets ont en commun : champs communs, empreinte, signataire |
+| `ConfigVersion` | Une version de configuration, avec `Person`, `Group`, `Network`, `Account`, `Workflow`, `Step` et les recherches par identifiant |
+| `ConfigApproval`, `Enrolment`, `Login`, `Intent`, `Validation`, `SendOrder`, `Cancellation` | Les autres types d'objets |
+| `ObjectReader` | Lit l'objet d'une enveloppe et contrôle sa forme ; refus `OBJ_*` |
+| `Fields` | Lecture contrôlée des champs d'un objet JSON : manquant, mal formé, inconnu |
+
+Tests : `StrictJsonVectorsTest`, `EnvelopeVectorsTest` (vecteurs communs), `JoseCrossCheckTest` (contre-vérification par Nimbus), `ObjectVectorsTest` (forme des objets), `ProofTool` (outil en ligne de commande appelé par les tests Python ; il sait signer, et pour cette raison reste dans les sources de test).
+
+**`custody-rules`** — paquet `io.flowwallet.custody.rules` (lot 1)
+
+| Classe | Rôle |
+|---|---|
+| `ConfigChain` | Chaîne des versions, vérifiée depuis l'ancre ; immuable. `start` ouvre la chaîne, `append` la prolonge ; refus `CFG_*` |
+| `ConfigRules` | Règles de publication d'une version, dont la recherche d'une affectation de personnes distinctes pour chaque workflow |
+| `TransactionRules` | Règles d'une transaction : `admitIntent`, `openIntent`, `admitValidation`, `admitCancellation`, `progress` (serveur de workflows) et `verifyDossier` (passerelle) ; refus `TX_*` |
+| `TransactionRules.IntentContext` | Une intention et ce que la version citée dit d'elle : créateur, compte, réseau, workflow |
+| `TransactionRules.Dossier`, `VerifiedDossier` | Le dossier d'autorisation reçu, et ce que la passerelle en tire pour construire la transaction |
+| `TransactionRules.Progress`, `State` | Avancement d'une transaction |
+| `SignedObjects` | Lire un objet signé d'un type attendu, puis vérifier ses signatures |
+
+Tests : `ConfigChainVectorsTest`, `TransactionVectorsTest` (vecteurs construits en Python), `RuleCoverageTest` (chaque code de refus des règles est atteint par un test).
 
 **`hsm-api`** — paquet `io.flowwallet.hsm.api`
 
@@ -161,14 +184,19 @@ Elle ne fait partie d'aucune application et n'est servie que par les tests (`too
 | `custody/keyfile.py` | Créer et ouvrir un fichier de clé |
 | `custody/objects.py` | Constructeurs des contenus signés |
 | `custody/errors.py` | `ProtocolError` et ses codes |
-| `gen_vectors.py` | Producteur des vecteurs de `protocol/vectors/` |
+| `gen_vectors.py` | Lanceur des producteurs de vecteurs |
+| `vectorgen/base.py` | Clés de test, enveloppes fabriquées à la main, écriture des fichiers |
+| `vectorgen/envelopes.py`, `strict_json.py`, `keyfiles.py`, `eip1559.py` | Producteurs du lot 0, un par fichier de vecteurs |
+| `vectorgen/world.py` | Le monde des vecteurs de règles : personnages, configuration de test, chaînes |
+| `vectorgen/object_forms.py`, `config_chains.py`, `transactions.py` | Producteurs du lot 1 : forme des objets, chaînes de configuration, transactions |
 | `proof/java_tool.py` | Compile et appelle `ProofTool` (Java) |
 | `proof/chromium.py` | Construit, sert et pilote la page de preuve (Playwright) |
 | `tests/conftest.py` | Fixtures : vecteurs, outil Java, Chromium |
 | `tests/test_vectors_python.py` | Vecteurs communs rejoués en Python |
 | `tests/test_proof_browser.py` | Vecteurs communs rejoués dans Chromium |
 | `tests/test_proof_cross.py` | Preuves croisées sur signatures fraîches |
-| `tests/test_schemas.py` | Schémas JSON contre les vecteurs |
+| `tests/test_schemas.py` | Schémas JSON contre les vecteurs ; accord entre les schémas et le lecteur d'objets Java |
+| `tests/test_vectors_reproducible.py` | Les fichiers de vecteurs sont ceux que les producteurs écrivent |
 | `requirements.txt`, `pytest.ini` | Dépendances et réglages de pytest |
 
 ## 5. Trois implémentations, un même découpage
@@ -189,13 +217,15 @@ Le protocole est codé trois fois, volontairement. Pour retrouver la même notio
 
 Les contrôles sont écrits dans le même ordre dans les trois fichiers, sous les mêmes titres d'étape ; cet ordre est celui de `PROTOCOL.md`, section 5.3.
 
+Ce qui n'est codé **qu'une fois**, en Java : la forme des objets (`ObjectReader`) et les règles (`custody-rules`). Seuls les serveurs les appliquent. L'outillage Python sait construire et signer tous les objets (`custody/objects.py`), ce qui lui permet de fabriquer les vecteurs ; il ne contient aucune règle. Les types TypeScript des objets sont dans `protocol/objects.ts`.
+
 ## 6. Tests
 
 | Où | Commande | Ce qui tourne |
 |---|---|---|
-| `backend/` | `./mvnw verify` | Tests unitaires, vecteurs, démarrage des trois serveurs, transfert sur un nœud anvil, règle de cloisonnement |
+| `backend/` | `./mvnw verify` | Vecteurs du protocole et des règles, démarrage des trois serveurs, transfert sur un nœud anvil, règle de cloisonnement |
 | `frontend/` | `ng test --watch=false` | Vecteurs sous Node, composants des deux applications |
-| racine | `pytest tools` | Vecteurs en Python et dans Chromium, schémas, preuves croisées |
+| racine | `pytest tools` | Vecteurs en Python et dans Chromium, schémas, preuves croisées, fichiers de vecteurs à jour |
 
 `pytest tools` compile lui-même l'outil Java et la page de preuve : il n'a pas besoin d'une construction préalable, seulement de `source ./env.sh`.
 
@@ -213,9 +243,27 @@ Un test qui a besoin d'un outil absent (anvil, Chromium) **échoue** avec un mes
 
 ## 8. Faire évoluer le protocole
 
-Pour ajouter un cas de test, un champ ou un type d'objet :
+`docs/PROTOCOL.md` fait foi. Dans tous les cas : modifier d'abord le texte, puis les vecteurs, puis le code.
 
-1. Modifier `docs/PROTOCOL.md` et, s'il y a lieu, le schéma dans `protocol/schemas/`.
-2. Ajouter le cas dans `tools/gen_vectors.py`, puis régénérer : `python tools/gen_vectors.py`. Le producteur vérifie que l'implémentation Python rend déjà le résultat annoncé.
-3. Lancer les trois suites de tests : le nouveau vecteur doit donner le même résultat en Java, en TypeScript et en Python. S'il ne le donne pas, c'est le texte de `PROTOCOL.md` qui tranche.
-4. Pour un nouveau type d'objet : ajouter son type TypeScript dans `protocol/objects.ts` et son constructeur Python dans `custody/objects.py` ; `test_schemas.py` exige un vecteur valide par type décrit.
+**Enveloppe, JSON strict, fichier de clé** (trois implémentations) :
+
+1. Modifier `docs/PROTOCOL.md`.
+2. Ajouter le cas dans le producteur concerné (`tools/vectorgen/envelopes.py`, `strict_json.py` ou `keyfiles.py`), puis régénérer : `python tools/gen_vectors.py`. Le producteur vérifie que l'implémentation Python rend déjà le résultat annoncé.
+3. Lancer les trois suites : le vecteur doit donner le même résultat en Java, en TypeScript et en Python. S'il ne le donne pas, le texte tranche.
+
+**Forme d'un objet** (champ ajouté, borne modifiée) :
+
+1. Modifier `docs/PROTOCOL.md` (section 6) et le schéma dans `protocol/schemas/`.
+2. Modifier `ObjectReader` et le type Java ; le constructeur Python dans `custody/objects.py` ; le type TypeScript dans `protocol/objects.ts`.
+3. Ajouter les cas dans `tools/vectorgen/object_forms.py` et régénérer. `test_schemas.py` vérifie que le schéma et le lecteur Java disent la même chose.
+
+**Règle** (ajoutée ou modifiée) :
+
+1. Modifier `docs/PROTOCOL.md` (section 7) : la règle, sa place dans l'ordre, son code.
+2. Ajouter le code à `ErrorCode` et la règle à `ConfigRules`, `ConfigChain` ou `TransactionRules`.
+3. Ajouter au moins un vecteur qui l'enfreint, et elle seule, dans `tools/vectorgen/config_chains.py` ou `transactions.py`, puis régénérer. Le résultat attendu s'écrit d'après le texte, pas d'après le code.
+4. `RuleCoverageTest` échoue tant qu'un code n'est atteint par aucun test.
+
+**Nouveau type d'objet** : son schéma, son type dans les trois langages, sa branche dans `ObjectReader` ; `test_schemas.py` exige un vecteur valide par type décrit.
+
+Après toute régénération, `test_vectors_reproducible.py` vérifie que les fichiers du dépôt sont bien ceux que les producteurs écrivent.

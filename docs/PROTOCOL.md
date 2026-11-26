@@ -1,6 +1,6 @@
 # Protocole des objets signés
 
-Version 1 du format — rédigée au lot 0 (26/11/2026).
+Version 1 du format — rédigée au lot 0 (26/11/2026), complétée au lot 1 (26/11/2026).
 
 Ce document décrit les objets qui font autorité dans le prototype : qui les signe, comment ils sont écrits, comment on les vérifie et comment ils se citent. Il sert de cahier des charges : une équipe doit pouvoir écrire une quatrième implémentation à partir de ce texte, des schémas de `protocol/schemas/` et des vecteurs de `protocol/vectors/`.
 
@@ -12,7 +12,10 @@ Trois implémentations existent et donnent les mêmes résultats sur les mêmes 
 | TypeScript | `frontend/projects/shared/src/lib/crypto` | Signature et vérification dans le navigateur (WebCrypto seul) |
 | Python | `tools/custody` | Outillage, vecteurs de test, jeu de démonstration |
 
-État de la mise en œuvre : les sections 1 à 5 et 8 sont codées et prouvées au lot 0. Les formats de la section 6 sont fixés par les schémas ; les règles de la section 7 seront codées au lot 1 (`custody-rules`).
+État de la mise en œuvre :
+
+- sections 1 à 5 et 8 (enveloppe, JSON strict, fichier de clé) : codées dans les trois langages, prouvées au lot 0 ;
+- section 6 (forme des objets) et section 7 (règles) : codées en Java au lot 1, dans `backend/custody-protocol` (paquet `objects`) et `backend/custody-rules`. Elles ne sont codées qu'une fois, parce que seuls les serveurs les appliquent ; leurs vecteurs de test sont construits par l'outillage Python, qui est indépendant de ce code.
 
 ## 1. Principes
 
@@ -192,6 +195,20 @@ Les schémas JSON (`protocol/schemas/*.schema.json`, JSON Schema 2020-12) font f
 | `custody.intent` | Un membre du groupe initiateur | Demande une transaction |
 | `custody.validation` | Un membre du groupe de l'étape | Valide ou rejette une étape |
 | `custody.send-order` | Un membre du groupe d'envoi | Ordonne l'envoi |
+| `custody.cancellation` | Le créateur de l'intention | Annule sa transaction |
+
+**Contrôle de la forme.** Après l'enveloppe (section 5.3), le contenu est contrôlé contre son type. Quatre refus possibles :
+
+| Code de refus | Cause |
+|---|---|
+| `OBJ_UNKNOWN_TYPE` | Type bien écrit, mais inconnu |
+| `OBJ_MISSING_FIELD` | Un champ obligatoire manque |
+| `OBJ_FIELD_FORMAT` | Un champ n'a pas le type, le format ou la taille attendus |
+| `OBJ_UNKNOWN_FIELD` | Un champ n'est pas prévu pour ce type |
+
+Les champs sont lus dans l'ordre des tableaux ci-dessous ; les champs inconnus sont cherchés en dernier. Les bornes (longueurs, nombres d'éléments, valeurs extrêmes) sont dans les schémas. Une règle n'est pas exprimable par un schéma : les listes d'empreintes (`prev`, `validations`) sont **triées par ordre strictement croissant**, pour qu'un même ensemble n'ait qu'une écriture.
+
+Le type attendu est contrôlé **avant** la forme : une réponse de connexion présentée comme validation est refusée pour son type (`ENV_TYPE_UNEXPECTED`), pas pour ses champs.
 
 ### 6.1 Version de configuration — `custody.config`
 
@@ -293,11 +310,22 @@ La passerelle construit la transaction Ethereum à partir de cet objet et de lui
  "exp":1795002900}
 ```
 
-`validations` : empreintes, triées, des validations de la dernière étape.
+`validations` : empreintes, triées, des validations de la dernière étape. `exp` est choisi par l'expéditeur ; l'expiration de l'intention borne de toute façon l'ensemble.
 
-## 7. Règles de chaînage
+### 6.8 Annulation — `custody.cancellation`
 
-Ces règles reprennent le plan (`PLAN-PROTOTYPE.md`, « Principes de conception », « Règles de workflow », « Contrôles de la passerelle »). Elles seront codées au lot 1 dans `custody-rules`, avec un test et un code de refus par règle.
+```json
+{"typ":"custody.cancellation","v":1,"id":"…","signer":"bruno","iat":1795002050,
+ "intent":"30f145afab8a15b5a1d2715711bdbe61f705f977c19dade1fffab14dfbeb506f","comment":"Erreur de bénéficiaire"}
+```
+
+Signée par le créateur de l'intention, et par lui seul. `comment` est facultatif (500 caractères au plus). Comme le rejet, l'annulation est appliquée par le serveur de workflows : la passerelle ne la voit pas (voir `SECURITY.md`, limite 4).
+
+## 7. Règles
+
+Les règles sont codées dans `backend/custody-rules`. Elles sont pures : ni base, ni réseau, ni horloge (l'instant courant est un paramètre). Chaque règle a son code de refus et au moins un vecteur de test. Dans chaque liste ci-dessous, les contrôles se font **dans l'ordre** et le premier qui échoue donne son code.
+
+Lire un objet signé, dans toutes ces règles, veut dire : lire l'enveloppe (5.3, lecture), contrôler le type attendu, contrôler la forme (section 6), trouver le signataire dans la configuration, puis vérifier ses signatures (5.3, vérification). Les codes `ENV_*` et `OBJ_*` peuvent donc sortir de chacune de ces règles.
 
 ### 7.1 Chaîne de configuration
 
@@ -310,14 +338,62 @@ flowchart LR
     AP2["Approbations signées<br/>par le quorum des administrateurs<br/>de la version 1"] -.->|"config"| V2
 ```
 
-1. La version initiale a `seq` 0, `prev` nul, ne contient ni compte ni workflow, et son empreinte est égale à l'ancre inscrite dans la configuration de la passerelle.
-2. La version N+1 a `seq` = N+1 et `prev` = empreinte de la version N.
-3. Elle est signée par un administrateur de la version N.
-4. Elle n'est valable qu'accompagnée d'approbations distinctes, signées par au moins `adminQuorum` administrateurs **de la version N**, citant son empreinte et son `seq`. L'auteur de la version n'est compté que s'il signe lui aussi une approbation.
-5. Une version est refusée si une étape de workflow ne peut pas être satisfaite par des personnes distinctes (créateur, valideurs et expéditeur ne se confondent pas), si un administrateur figure dans un groupe de workflow, si une clé publique sert à deux personnes, ou si une référence (groupe, réseau, compte) ne mène nulle part.
-6. La passerelle rejoue ces règles sur toute la chaîne et publie en lecture seule la version qu'elle tient pour courante.
+Une chaîne ne contient que des versions qui ont passé toutes les règles. La **version courante** est la dernière.
 
-### 7.2 Chaîne d'une transaction
+**Version initiale** :
+
+| # | Règle | Code de refus |
+|---|---|---|
+| 1 | Son empreinte est l'ancre inscrite chez celui qui vérifie | `CFG_ANCHOR_MISMATCH` |
+| 2 | `seq` vaut 0 et `prev` est nul | `CFG_INITIAL_FORM` |
+| 3 | Elle est signée par l'un des administrateurs qu'elle déclare | `CFG_AUTHOR_NOT_ADMIN` |
+| 4 | Elle respecte les règles de publication (7.2) | `CFG_*` |
+| 5 | Elle ne contient ni compte ni workflow | `CFG_INITIAL_NOT_EMPTY` |
+
+**Version N+1**, présentée avec ses approbations :
+
+| # | Règle | Code de refus |
+|---|---|---|
+| 1 | `seq` = numéro de la version courante + 1 | `CFG_SEQ` |
+| 2 | `prev` = empreinte de la version courante | `CFG_PREV_MISMATCH` |
+| 3 | L'auteur est un administrateur **de la version N** ; ses clés sont celles de la version N | `CFG_AUTHOR_NOT_ADMIN` |
+| 4 | Elle respecte les règles de publication (7.2) | `CFG_*` |
+| 5 | Chaque approbation cite l'empreinte de la version… | `CFG_APPROVAL_WRONG_CONFIG` |
+| 6 | … et son numéro d'ordre | `CFG_APPROVAL_WRONG_SEQ` |
+| 7 | Chaque approbation est signée par un administrateur de la version N | `CFG_APPROVAL_NOT_ADMIN` |
+| 8 | Un administrateur n'approuve qu'une fois | `CFG_APPROVAL_DUPLICATE` |
+| 9 | Il y a au moins `adminQuorum` (de la version N) approbations | `CFG_QUORUM_NOT_MET` |
+
+- Une seule approbation non valable fait refuser la publication, même si le quorum est atteint par les autres.
+- L'auteur n'est compté dans le quorum que s'il signe lui aussi une approbation.
+- Il peut y avoir plus d'approbations que le quorum.
+- Deux versions ne peuvent pas citer la même version précédente : la chaîne n'a pas de branche.
+
+### 7.2 Règles de publication
+
+Ce qu'une version doit respecter par elle-même :
+
+| # | Règle | Code de refus |
+|---|---|---|
+| 1 | Pas deux personnes du même identifiant, administrateurs et utilisateurs confondus ; pas deux groupes, réseaux, comptes ou workflows du même identifiant | `CFG_DUPLICATE_ID` |
+| 2 | Chaque clé inscrite est un point de la courbe | `CFG_KEY_INVALID` |
+| 3 | Une personne n'a pas deux fois la même clé | `CFG_KEY_REPEATED` |
+| 4 | Une clé ne sert pas à deux personnes | `CFG_KEY_SHARED` |
+| 5 | `adminQuorum` ne dépasse pas le nombre d'administrateurs | `CFG_ADMIN_QUORUM` |
+| 6 | Aucun administrateur ne figure dans un groupe | `CFG_ADMIN_IN_GROUP` |
+| 7 | Tout membre d'un groupe est un utilisateur | `CFG_UNKNOWN_REFERENCE` |
+| 8 | Pour chaque réseau, le plafond du pourboire ne dépasse pas celui du prix du gaz | `CFG_FEE_CAPS` |
+| 9 | Le réseau de chaque compte existe | `CFG_UNKNOWN_REFERENCE` |
+| 10 | Pas deux comptes de même adresse sur un même réseau, ni de même `keyRef` | `CFG_ACCOUNT_DUPLICATE` |
+| 11 | Le compte et les groupes de chaque workflow existent | `CFG_UNKNOWN_REFERENCE` |
+| 12 | Un seul workflow par compte et par type d'intention | `CFG_WORKFLOW_DUPLICATE` |
+| 13 | Chaque workflow peut être déroulé par des personnes toutes distinctes | `CFG_WORKFLOW_UNSATISFIABLE` |
+
+Règle 13 : il faut pouvoir choisir un créateur dans le groupe initiateur, autant de valideurs que le quorum dans le groupe de chaque étape et un expéditeur dans le groupe d'envoi, **tous différents**. Compter les membres de chaque groupe ne suffit pas quand les groupes se recouvrent : c'est un problème d'affectation, résolu comme tel (couplage dans un graphe biparti).
+
+Un administrateur n'est jamais un utilisateur (règles 1 et 6) : celui qui approuve les règles n'est pas celui qui les applique.
+
+### 7.3 Transaction : le dossier complet
 
 ```mermaid
 flowchart LR
@@ -330,14 +406,127 @@ flowchart LR
     S -->|"validations"| V2
 ```
 
-1. L'intention cite une version de la chaîne ; son signataire est membre du groupe initiateur du workflow attaché au compte et au type d'intention.
-2. À chaque étape : exactement `quorum` validations `approve`, de membres distincts du groupe de l'étape, citant l'intention et le numéro de l'étape. Toutes citent dans `prev` le même ensemble : les validations de l'étape précédente (aucune à l'étape 1).
-3. L'ordre d'envoi cite l'intention et les validations de la dernière étape ; il est signé par un membre du groupe d'envoi et n'est pas expiré.
-4. Créateur, valideurs et expéditeur sont tous distincts, par personne et par clé.
-5. Un rejet signé (`decision` = `reject`) à l'étape en cours arrête la transaction.
-6. La transaction est jugée selon la version citée par l'intention ; elle n'est exécutée que si le compte, le workflow, les groupes concernés et les clés des signataires sont identiques dans la version courante.
+C'est ce que la passerelle vérifie d'un bloc avant de faire signer (contrôles 2 à 8 du plan). Une transaction est jugée selon la version que cite son intention : c'est dans cette version que l'on cherche le compte, le workflow, les groupes et les clés.
 
-L'ordre des étapes est ainsi vérifiable par la passerelle sans faire confiance au serveur de workflows : une validation de l'étape 2 ne peut pas avoir été signée avant que celles de l'étape 1 existent, puisqu'elle en porte les empreintes.
+**Intention** :
+
+| # | Règle | Code de refus |
+|---|---|---|
+| 1 | La version citée est dans la chaîne | `TX_CONFIG_UNKNOWN` |
+| 2 | Le signataire est un utilisateur de cette version (un administrateur ne l'est pas) | `TX_SIGNER_UNKNOWN` |
+| 3 | Le compte existe | `TX_ACCOUNT_UNKNOWN` |
+| 4 | Un workflow existe pour ce compte et ce type d'intention | `TX_NO_WORKFLOW` |
+| 5 | `params.network` est le réseau du compte | `TX_NETWORK_MISMATCH` |
+| 6 | Le créateur est membre du groupe initiateur | `TX_CREATOR_NOT_INITIATOR` |
+| 7 | Le compte est actif | `TX_ACCOUNT_INACTIVE` |
+| 8 | `iat` ne dépasse pas l'instant courant de plus de 300 secondes | `TX_INTENT_NOT_YET_VALID` |
+| 9 | 0 < `exp` − `iat` ≤ `maxIntentLifetime` | `TX_INTENT_LIFETIME` |
+| 10 | L'instant courant est avant `exp` | `TX_INTENT_EXPIRED` |
+
+Règle 8 : sans elle, une intention datée d'un an dans le futur vivrait un an de plus que la durée maximale. Les 300 secondes tolèrent l'avance de l'horloge d'un navigateur.
+
+**Validations**, chacune dans l'ordre où le dossier les donne :
+
+| # | Règle | Code de refus |
+|---|---|---|
+| 11 | Elle cite l'empreinte de l'intention | `TX_VALIDATION_WRONG_INTENT` |
+| 12 | Son étape existe dans le workflow | `TX_STEP_UNKNOWN` |
+| 13 | Son signataire est un utilisateur de la version citée | `TX_SIGNER_UNKNOWN` |
+| 14 | Il est membre du groupe de l'étape | `TX_VALIDATOR_NOT_IN_GROUP` |
+| 15 | Elle ne figure qu'une fois | `TX_VALIDATION_DUPLICATE` |
+| 16 | Ce n'est pas un rejet | `TX_REJECTED` |
+
+Puis, étape par étape :
+
+| # | Règle | Code de refus |
+|---|---|---|
+| 17 | L'étape a au moins son quorum… | `TX_QUORUM_NOT_MET` |
+| 18 | … et pas davantage : **exactement** le quorum | `TX_QUORUM_EXCEEDED` |
+| 19 | Chaque validation cite dans `prev` exactement les validations de l'étape précédente (aucune à l'étape 1) | `TX_STEP_ORDER` |
+
+**Ordre d'envoi** :
+
+| # | Règle | Code de refus |
+|---|---|---|
+| 20 | Il cite l'empreinte de l'intention | `TX_SEND_ORDER_WRONG_INTENT` |
+| 21 | Il cite exactement les validations de la dernière étape | `TX_SEND_ORDER_WRONG_VALIDATIONS` |
+| 22 | Son signataire est un utilisateur de la version citée | `TX_SIGNER_UNKNOWN` |
+| 23 | Il est membre du groupe d'envoi | `TX_SENDER_NOT_IN_GROUP` |
+| 24 | L'instant courant est avant son `exp` | `TX_SEND_ORDER_EXPIRED` |
+
+**Personnes distinctes** :
+
+| # | Règle | Code de refus |
+|---|---|---|
+| 25 | Le créateur ne valide pas | `TX_CREATOR_VALIDATES` |
+| 26 | Le créateur n'envoie pas | `TX_CREATOR_SENDS` |
+| 27 | Personne d'autre n'agit deux fois (deux étapes, deux validations d'une étape, validation puis envoi) | `TX_PERSON_REPEATED` |
+| 28 | Aucune clé ne sert à deux signataires | `TX_KEY_REPEATED` |
+
+Les règles 25 à 27 se contrôlent acteur par acteur, dans l'ordre : créateur, valideurs étape par étape, expéditeur. La règle 28 double la règle de publication 4, à laquelle on ne se fie pas.
+
+**Configuration inchangée** — si la version citée n'est pas la version courante, ce qui concerne la transaction doit être identique dans les deux :
+
+| # | Règle | Code de refus |
+|---|---|---|
+| 29 | Le compte : réseau, adresse, clé du HSM, activité | `TX_CONFIG_CHANGED_ACCOUNT` |
+| 30 | Le réseau du compte : identifiant de chaîne | `TX_CONFIG_CHANGED_NETWORK` |
+| 31 | Le workflow : groupe initiateur, étapes, groupe d'envoi | `TX_CONFIG_CHANGED_WORKFLOW` |
+| 32 | Chaque signataire est toujours un utilisateur… | `TX_CONFIG_CHANGED_USER` |
+| 33 | … avec les mêmes clés | `TX_CONFIG_CHANGED_KEY` |
+| 34 | Chaque groupe du workflow a les mêmes membres | `TX_CONFIG_CHANGED_GROUP` |
+
+- Les libellés (`name`) ne comptent pas : renommer un groupe ne fait pas tomber les transactions en cours.
+- Les plafonds de frais peuvent changer : ce sont ceux de la **version courante** qui s'appliquent à l'envoi.
+- Une transaction refusée pour l'une de ces raisons doit être recréée selon la version courante.
+
+L'ordre des étapes est ainsi vérifiable sans faire confiance au serveur de workflows : une validation de l'étape 2 ne peut pas avoir été signée avant que celles de l'étape 1 existent, puisqu'elle en porte les empreintes.
+
+Le dossier vérifié rend à la passerelle ce qu'il lui faut pour construire la transaction : le destinataire et le montant de l'intention, et, pris dans la version courante, l'adresse et la clé du compte, l'identifiant de chaîne et les plafonds de frais.
+
+### 7.4 Transaction : objet par objet
+
+Le serveur de workflows applique les mêmes règles au fil de l'eau, avec le même code.
+
+**À la création** : règles 1 à 10 sur l'intention, puis 29 à 34 pour le créateur.
+
+**À chaque validation ou rejet**, connaissant les validations déjà admises :
+
+| # | Règle | Code de refus |
+|---|---|---|
+| a | L'intention n'est pas expirée | `TX_INTENT_EXPIRED` |
+| b | La transaction ne porte pas déjà un rejet | `TX_REJECTED` |
+| c | Il reste une étape à valider | `TX_ALREADY_VALIDATED` |
+| d | Règles 11 à 14 | |
+| e | La validation porte sur l'étape en cours | `TX_STEP_NOT_CURRENT` |
+| f | Elle n'a pas déjà été admise | `TX_VALIDATION_DUPLICATE` |
+| g | Règles 25, 27 et 28 : ni le créateur, ni quelqu'un qui a déjà agi | |
+| h | `prev` cite exactement les validations admises de l'étape précédente | `TX_STEP_ORDER` |
+| i | Règles 29 à 34 pour ce valideur | |
+
+L'étape en cours est la première qui n'a pas son quorum. Un rejet (`decision` = `reject`) obéit aux mêmes règles qu'une validation ; une fois admis, il arrête la transaction.
+
+**À l'annulation** :
+
+| # | Règle | Code de refus |
+|---|---|---|
+| j | Elle cite l'empreinte de l'intention | `TX_CANCEL_WRONG_INTENT` |
+| k | Son signataire est le créateur | `TX_CANCEL_NOT_CREATOR` |
+
+Les règles ne disent pas si l'annulation arrive à temps : seul le serveur de workflows sait si l'envoi a commencé.
+
+**À l'ordre d'envoi** : le dossier complet, section 7.3.
+
+**Avancement** — ce que les règles déduisent des validations admises :
+
+| État | Condition |
+|---|---|
+| Rejetée | Un rejet a été admis |
+| Expirée | L'instant courant a atteint `exp` |
+| En attente de validation, étape *i* | *i* est la première étape sans quorum |
+| Validée, prête à envoyer | Toutes les étapes ont leur quorum |
+
+Un rejet l'emporte sur l'expiration. Les autres états du plan (« Envoi en cours », « Envoyée », « Confirmée », « Échec », « Annulée ») dépendent de faits que seuls les serveurs connaissent.
 
 ## 8. Fichier de clé
 
@@ -401,7 +590,7 @@ Un mauvais mot de passe et un fichier altéré donnent le même refus (`KEYFILE_
 | `KEYFILE_DECRYPT` | Mauvais mot de passe ou fichier altéré |
 | `KEYFILE_KEY_MISMATCH` | La clé chiffrée n'est pas celle annoncée |
 
-Les codes des règles de la section 7 (quorum, ordre des étapes, expiration, chaîne de configuration…) seront ajoutés au lot 1.
+Les codes de la forme des objets (`OBJ_*`) sont en tête de la section 6 ; ceux de la chaîne de configuration et des règles de publication (`CFG_*`) dans les sections 7.1 et 7.2 ; ceux d'une transaction (`TX_*`) dans les sections 7.3 et 7.4. La liste de référence est l'énumération `ErrorCode` de `backend/custody-protocol`.
 
 ## 10. Vecteurs de test
 
@@ -409,13 +598,20 @@ Les codes des règles de la section 7 (quorum, ordre des étapes, expiration, ch
 |---|---|
 | `protocol/vectors/keys.json` | Clés de test des personnages du scénario. Publiques : elles ne protègent rien |
 | `protocol/vectors/strict-json.json` | 76 textes à accepter ou à refuser |
-| `protocol/vectors/envelopes.json` | 72 enveloppes : le scénario de démonstration complet, une enveloppe signée par chacun des trois langages, et un cas par cause de refus |
+| `protocol/vectors/envelopes.json` | 73 enveloppes : le scénario de démonstration complet, une enveloppe signée par chacun des trois langages, et un cas par cause de refus |
 | `protocol/vectors/keyfiles.json` | 21 fichiers de clé : un par producteur (Python, Chromium) et un cas par cause de refus |
 | `protocol/vectors/eip1559.json` | 7 transferts EIP-1559 signés par eth-account, référence de la couche Ethereum |
+| `protocol/vectors/objects.json` | 86 objets correctement signés, de forme conforme ou non ; chaque cas dit aussi ce que le schéma JSON doit en penser |
+| `protocol/vectors/config-chains.json` | 62 chaînes de configuration : suites de versions et d'approbations, acceptées ou refusées |
+| `protocol/vectors/transactions.json` | 124 cas : dossiers complets, intentions, validations candidates, annulations, avancement |
 
 Dans ces fichiers, les textes (enveloppe, fichier de clé, entrée JSON) sont donnés en base64url, parce que leurs octets exacts comptent. Chaque cas porte son nom, sa description, ce qu'il faut fournir au vérificateur et le résultat attendu : `OK` ou un code de refus.
 
 Les vecteurs sont produits par `tools/gen_vectors.py` (voir `docs/EXPLOITATION.md`). Une implémentation est conforme si elle rend, pour chaque cas, exactement le résultat attendu.
+
+Les quatre premiers fichiers de vecteurs sont rejoués par les trois langages. Les trois derniers éprouvent les règles, codées en Java seulement ; ils sont construits par l'outillage Python, qui ne partage aucun code avec ce qu'il éprouve. Le résultat attendu de chaque cas vient de ce texte, pas d'une implémentation.
+
+Les producteurs Python sont déterministes (signatures RFC 6979, identifiants et dates fixes) : régénérer redonne les mêmes fichiers, à l'octet près, et un test vérifie que les fichiers du dépôt sont bien ceux que les producteurs écrivent.
 
 ## 11. Évolutions prévues
 
@@ -428,6 +624,6 @@ Les vecteurs sont produits par `tools/gen_vectors.py` (voir `docs/EXPLOITATION.m
 
 ## 12. Points ouverts
 
-- **Annulation par le créateur** : l'état « Annulée » existe dans le plan, sans objet signé défini. À trancher au lot 1 : objet signé par le créateur, ou rejet réservé aux valideurs.
-- **Enrôlement** : format provisoire (6.3), à préciser au lot 4.
-- **Codes de refus des règles** (section 7) : à fixer au lot 1.
+- **Enrôlement** : format provisoire (6.3), à préciser au lot 4. Aucune règle ne s'y applique encore au-delà de la forme.
+- **Connexion** : le contrôle du défi, du destinataire et de l'expiration d'une réponse de connexion appartient au serveur de workflows (lot 4).
+- **Durée de vie de l'ordre d'envoi** : libre aujourd'hui (l'expiration de l'intention la borne). À resserrer si l'usage le demande.

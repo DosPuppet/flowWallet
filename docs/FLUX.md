@@ -1,10 +1,11 @@
 # Workflows, flux et échanges
 
-État au lot 0 (26/11/2026). Ce document décrit qui parle à qui, dans quel ordre et avec quels objets. Le format de ces objets est dans `PROTOCOL.md` ; les composants sont décrits dans `ARCHITECTURE.md`.
+État au lot 1 (26/11/2026). Ce document décrit qui parle à qui, dans quel ordre et avec quels objets. Le format de ces objets est dans `PROTOCOL.md` ; les composants sont décrits dans `ARCHITECTURE.md`.
 
 Chaque flux porte son état :
 
-- **Prouvé au lot 0** : le flux existe dans le code et un test automatique le joue.
+- **Prouvé au lot N** : le flux existe dans le code et un test automatique le joue.
+- **Règles codées au lot 1** : les règles que le flux applique sont codées et éprouvées (`custody-rules`) ; les échanges entre composants restent à coder.
 - **Prévu (lot N)** : le flux est spécifié ici d'après le plan ; il sera codé au lot indiqué, et ce document sera mis à jour avec les adresses exactes de l'API.
 
 | Flux | État |
@@ -12,11 +13,12 @@ Chaque flux porte son état :
 | 1. Signer un objet dans le navigateur | Prouvé au lot 0 (bibliothèque partagée) ; écrans au lot 5 |
 | 2. Vérifier un objet signé | Prouvé au lot 0 dans les trois langages |
 | 3. Signer et diffuser une transaction Ethereum | Prouvé au lot 0 (couche Ethereum, HSM de test) ; passerelle au lot 3 |
-| 4. Publier une version de configuration | Prévu (lots 1, 3, 4, 6) |
+| 4. Publier une version de configuration | Règles codées au lot 1 ; échanges prévus (lots 3, 4, 6) |
 | 5. Enrôler une personne, se connecter | Prévu (lots 4, 5) |
-| 6. Transaction de bout en bout | Prévu (lots 1 à 5) |
-| 7. Contrôles de la passerelle | Prévu (lot 3) |
+| 6. Transaction de bout en bout | Règles codées au lot 1 ; échanges prévus (lots 2 à 5) |
+| 7. Contrôles de la passerelle | Contrôles 2 à 8 codés au lot 1 ; les autres prévus (lot 3) |
 | 8. Preuves croisées du lot 0 | Prouvé au lot 0 |
+| 9. Les règles, événement par événement | Prouvé au lot 1 |
 
 ## 1. Signer un objet dans le navigateur
 
@@ -107,7 +109,7 @@ Au lot 3, la passerelle ajoutera ce qui entoure ce noyau : verrou du compte, ré
 
 ## 4. Publier une version de configuration
 
-*Prévu (lots 1, 3, 4, 6).*
+*Règles codées au lot 1 (`ConfigChain`, `ConfigRules`) ; échanges prévus (lots 3, 4, 6).*
 
 ```mermaid
 sequenceDiagram
@@ -135,7 +137,8 @@ sequenceDiagram
 
 - La version initiale (numéro 0) ne suit pas ce flux : son empreinte est inscrite à la main dans la configuration de la passerelle. C'est l'ancre de confiance.
 - Le quorum compté est celui des administrateurs **de la version N**, pas de la version qu'on publie.
-- La passerelle ne croit pas le serveur : elle revérifie tout (`PROTOCOL.md`, section 7.1).
+- La passerelle ne croit pas le serveur : elle revérifie tout (`PROTOCOL.md`, sections 7.1 et 7.2).
+- Une seule approbation non valable fait refuser la publication ; l'auteur ne compte dans le quorum que s'il approuve lui aussi.
 - Le wallet et le concepteur lisent la version courante auprès de la passerelle : le serveur de workflows ne peut pas les figer sur une ancienne version.
 
 ## 5. Enrôler une personne, se connecter
@@ -170,7 +173,7 @@ Une demande d'enrôlement n'inscrit rien : seule une version de configuration ap
 
 ## 6. Transaction de bout en bout
 
-*Prévu (lots 1 à 5).* Exemple avec le workflow de démonstration : bruno crée (groupe A), chloé valide (groupe B, quorum 1), david et emma valident (groupe C, quorum 2), fanny envoie.
+*Règles codées au lot 1 (`TransactionRules`) ; échanges prévus (lots 2 à 5).* Exemple avec le workflow de démonstration : bruno crée (groupe A), chloé valide (groupe B, quorum 1), david et emma valident (groupe C, quorum 2), fanny envoie.
 
 ```mermaid
 sequenceDiagram
@@ -228,8 +231,8 @@ stateDiagram-v2
     envoyee --> confirmee: reçu positif
     envoyee --> echec: reçu négatif
     attente --> rejetee: rejet signé à l'étape en cours
-    attente --> annulee
-    validee --> annulee
+    attente --> annulee: annulation signée par le créateur
+    validee --> annulee: annulation signée par le créateur
     attente --> expiree: date d'expiration passée
     validee --> expiree: date d'expiration passée
     confirmee --> [*]
@@ -241,11 +244,13 @@ stateDiagram-v2
 
 Dans l'état « En attente de validation », le numéro d'étape avance chaque fois que le quorum de l'étape en cours est atteint ; la transaction passe à « Validée » quand celui de la dernière étape l'est.
 
-L'annulation n'a pas encore d'objet signé défini (`PROTOCOL.md`, section 12).
+Le créateur annule sa transaction par un objet signé (`custody.cancellation`), tant que l'envoi n'a pas commencé. Rejet et annulation sont appliqués par le serveur de workflows : la passerelle ne les voit pas.
+
+Les quatre premiers états se déduisent des objets signés (`TransactionRules.progress`) ; les autres dépendent de faits que seuls les serveurs connaissent (envoi commencé, reçu du nœud, annulation reçue).
 
 ## 7. Contrôles de la passerelle
 
-*Prévu (lot 3).* Repris du plan, dans l'ordre. Chaque refus a son propre code.
+*Contrôles 2 à 8 codés au lot 1 (`TransactionRules.verifyDossier`) ; contrôles 0, 1 et 9 à 13 prévus (lot 3).* Repris du plan, dans l'ordre. Chaque refus a son propre code.
 
 | # | Contrôle |
 |---|---|
@@ -264,7 +269,15 @@ L'annulation n'a pas encore d'objet signé défini (`PROTOCOL.md`, section 12).
 | 12 | Enregistrement de la transaction signée, puis diffusion |
 | 13 | Journal : un code de refus unique par issue |
 
-Le lot 0 a déjà les briques des contrôles 0 (lecture stricte, type), 3 et 5 pour leur partie signature (toutes les clés ont signé), et 11 (flux 3).
+Où en est chaque contrôle :
+
+| Contrôles | État |
+|---|---|
+| 0 | Lecture stricte et type de chaque objet : codés (lots 0 et 1). Authentification de l'appelant et bornes de taille de la requête : lot 3 |
+| 1 | Lot 3 : demande une base |
+| 2 à 8 | Codés au lot 1 ; le détail règle par règle, avec les codes, est dans `PROTOCOL.md`, section 7.3 |
+| 9, 10, 12, 13 | Lot 3 : demandent le nœud, une base et un journal |
+| 11 | Noyau prouvé au lot 0 (flux 3) ; appel du HSM réel au lot 3 |
 
 ## 8. Preuves croisées du lot 0
 
@@ -319,3 +332,49 @@ sequenceDiagram
     T->>JV: vérifier
     T->>CH: vérifier
 ```
+
+## 9. Les règles, événement par événement
+
+*Prouvé au lot 1.* Les règles sont dans un module à part (`custody-rules`), que les deux serveurs appellent. Il est pur : il reçoit des enveloppes et l'instant courant, et rend un résultat ou un refus codé.
+
+```mermaid
+flowchart LR
+    subgraph ws["Serveur de workflows (lot 4)"]
+        E1["Intention reçue"]
+        E2["Validation ou rejet reçu"]
+        E3["Annulation reçue"]
+        E4["Affichage des tâches"]
+    end
+    subgraph gw["Passerelle (lot 3)"]
+        E5["Version de configuration reçue"]
+        E6["Dossier d'autorisation reçu"]
+    end
+    subgraph rules["custody-rules"]
+        R1["admitIntent"]
+        R2["admitValidation"]
+        R3["admitCancellation"]
+        R4["progress"]
+        R5["ConfigChain.append"]
+        R6["verifyDossier"]
+    end
+    E1 --> R1
+    E2 --> R2
+    E3 --> R3
+    E4 --> R4
+    E5 --> R5
+    E6 --> R6
+```
+
+| Événement | Appel | Ce qui est fourni | Ce qui est rendu |
+|---|---|---|---|
+| La passerelle démarre | `ConfigChain.start` | L'ancre, la version initiale | La chaîne |
+| Une version est proposée à la publication | `ConfigChain.append` | La version, ses approbations | La chaîne prolongée, ou un refus `CFG_*` |
+| Une intention arrive | `TransactionRules.admitIntent` | La chaîne, l'intention, l'instant | Le contexte de la transaction (compte, réseau, workflow, créateur) |
+| Une validation ou un rejet arrive | `openIntent`, puis `admitValidation` | Le contexte, les validations déjà admises, la candidate, l'instant | La validation admise, ou un refus `TX_*` |
+| Le créateur annule | `openIntent`, puis `admitCancellation` | Le contexte, l'annulation | L'annulation admise |
+| On veut savoir où en est une transaction | `progress` | Le contexte, les validations admises, l'instant | L'état et l'étape en cours |
+| Un ordre d'envoi arrive à la passerelle | `verifyDossier` | La chaîne, le dossier complet, l'instant | Ce qu'il faut pour construire la transaction |
+
+Le serveur de workflows applique donc les mêmes règles que la passerelle, avec le même code : il refuse tôt ce que la passerelle refuserait de toute façon, mais c'est le jugement de la passerelle qui fait foi.
+
+Chaque appel est joué par les vecteurs de `protocol/vectors/config-chains.json` et `transactions.json` (`ConfigChainVectorsTest`, `TransactionVectorsTest`).

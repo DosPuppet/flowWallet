@@ -95,3 +95,22 @@ def test_schema_refuses_a_malformed_intent(change):
     change(content)
 
     assert errors("intent", content) != []
+
+
+OBJECT_CASES = [c for c in load_cases("objects.json") if c["schema"] is not None]
+
+
+@pytest.mark.parametrize("case", OBJECT_CASES, ids=lambda c: c["name"])
+def test_schema_agrees_with_the_object_reader(case):
+    """Le schéma JSON et le lecteur d'objets Java disent la même chose du même contenu.
+
+    Seule différence admise, portée par le vecteur lui-même : le tri des listes d'empreintes,
+    qu'un schéma JSON ne sait pas exprimer.
+    """
+    payload = payload_of(case)
+
+    accepted_by_schema = errors(payload["typ"].removeprefix("custody."), payload) == []
+
+    assert accepted_by_schema is case["schema"], case["description"]
+    if case["expect"] == "OK":
+        assert accepted_by_schema

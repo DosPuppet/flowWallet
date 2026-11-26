@@ -239,7 +239,11 @@ def sign_entry(private_key: ec.EllipticCurvePrivateKey, payload_b64: str, typ: s
     kid = kid_of(public_entry(private_key)["pub"])
     header = json.dumps({"alg": "ES256", "kid": kid, "typ": typ}, separators=(",", ":"))
     protected_b64 = b64.encode(header.encode("utf-8"))
-    der = private_key.sign(f"{protected_b64}.{payload_b64}".encode("ascii"), ec.ECDSA(hashes.SHA256()))
+    # Signature déterministe (RFC 6979) : pas d'aléa à fournir, et des vecteurs de test stables.
+    der = private_key.sign(
+        f"{protected_b64}.{payload_b64}".encode("ascii"),
+        ec.ECDSA(hashes.SHA256(), deterministic_signing=True),
+    )
     r, s = decode_dss_signature(der)
     return {
         "protected": protected_b64,

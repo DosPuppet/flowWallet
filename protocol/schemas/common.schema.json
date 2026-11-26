@@ -54,7 +54,7 @@
         },
         "pub": {
           "type": "string",
-          "pattern": "^B[A-Za-z0-9_-]{86}$"
+          "pattern": "^B[A-Za-z0-9_-]{85}[AEIMQUYcgkosw048]$"
         }
       },
       "required": [

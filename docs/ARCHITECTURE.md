@@ -1,6 +1,6 @@
 # Architecture de l'application
 
-État au lot 0 (26/11/2026). Ce document décrit les composants, ce que chacun contient et ce qui les sépare. Les échanges entre eux sont dans `FLUX.md`, l'organisation du code dans `CODE.md`, le format des objets signés dans `PROTOCOL.md`.
+État au lot 1 (26/11/2026). Ce document décrit les composants, ce que chacun contient et ce qui les sépare. Les échanges entre eux sont dans `FLUX.md`, l'organisation du code dans `CODE.md`, le format des objets signés dans `PROTOCOL.md`.
 
 ## 1. Vue d'ensemble
 
@@ -49,7 +49,7 @@ Application web Angular de l'utilisateur. Servie sur `http://localhost:4200` en 
 | | |
 |---|---|
 | Rôle | Créer une transaction, valider, rejeter, envoyer, suivre |
-| Contenu au lot 0 | Cadre de l'application en français, page d'accueil, contrôle du navigateur (origine sécurisée, WebCrypto, IndexedDB) |
+| Contenu actuel | Cadre de l'application en français, page d'accueil, contrôle du navigateur (origine sécurisée, WebCrypto, IndexedDB) |
 | Prévu (lot 5) | Première connexion, mes tâches, nouvelle transaction, valider, rejeter, envoyer, historique, ma clé |
 
 ### 3.2 Concepteur — `frontend/projects/designer`
@@ -59,14 +59,14 @@ Application web Angular de l'administrateur. Servie sur `http://localhost:4201` 
 | | |
 |---|---|
 | Rôle | Définir utilisateurs, groupes, workflows et comptes ; approuver les versions de configuration |
-| Contenu au lot 0 | Cadre de l'application en français, page d'accueil, contrôle du navigateur |
+| Contenu actuel | Cadre de l'application en français, page d'accueil, contrôle du navigateur |
 | Prévu (lot 6) | Initialisation, utilisateurs, groupes, éditeur d'étapes, comptes, publication, versions, journal |
 
 ### 3.3 Bibliothèque partagée — `frontend/projects/shared`
 
 Commune aux deux applications.
 
-| Partie | Contenu au lot 0 |
+| Partie | Contenu actuel |
 |---|---|
 | `crypto` | Base64url strict, lecture JSON stricte, enveloppe signée (lire, vérifier, signer), interface `Signer` et signature WebCrypto, fichier de clé (créer, ouvrir), contrôle du navigateur. Aucune dépendance à Angular ; `crypto.subtle` seulement |
 | `protocol` | Types TypeScript des contenus signés, identifiant d'objet, encodage d'un contenu |
@@ -81,7 +81,7 @@ Serveur Spring Boot. `127.0.0.1:8081`, préfixe `/api`.
 | | |
 |---|---|
 | Rôle | API des deux applications, brouillons, enchaînement des étapes, journal |
-| Contenu au lot 0 | Application qui démarre ; `GET /api/status` |
+| Contenu actuel | Application qui démarre ; `GET /api/status` |
 | Prévu (lot 4) | `/api/bootstrap`, `/auth`, `/enrolments`, `/config/drafts`, `/tasks`, `/transactions`, `/audit` |
 | Cloisonnement | La construction échoue si le module dépend, même indirectement, de `hsm-api`, de `chain-evm` ou de web3j |
 
@@ -92,7 +92,7 @@ Serveur Spring Boot. `127.0.0.1:8082`, préfixe `/gateway/v1`.
 | | |
 |---|---|
 | Rôle | Contrôle des règles et des validations, construction, signature, diffusion, soldes |
-| Contenu au lot 0 | Application qui démarre ; `GET /gateway/v1/status` |
+| Contenu actuel | Application qui démarre ; `GET /gateway/v1/status` |
 | Prévu (lot 3) | `/gateway/v1/keys`, `/config-versions`, `/config/head`, `/executions`, `/accounts/{adresse}/balance` ; les contrôles 0 à 13 du plan |
 
 ### 3.6 HSM simulé — `backend/hsm-simulator`
@@ -102,16 +102,16 @@ Serveur Spring Boot. `127.0.0.1:8083`, préfixe `/hsm/v1`.
 | | |
 |---|---|
 | Rôle | Faire office de HSM |
-| Contenu au lot 0 | Application qui démarre ; `GET /hsm/v1/status` |
+| Contenu actuel | Application qui démarre ; `GET /hsm/v1/status` |
 | Prévu (lot 2) | `/hsm/v1/keys`, `/keys/{ref}/public`, `/keys/{ref}/sign` ; clés chiffrées au repos ; journal |
 | Remplacement | La passerelle l'appelle à travers l'interface `HsmClient` (`backend/hsm-api`) : un connecteur Thales Luna pourra prendre sa place |
 
 ### 3.7 Bibliothèques Java
 
-| Module | Rôle | Contenu au lot 0 |
+| Module | Rôle | Contenu |
 |---|---|---|
-| `custody-protocol` | Enveloppe, objets, JSON strict | Lecture JSON stricte, base64url, empreintes, enveloppe (lecture et vérification ES256 par le JDK). Aucune dépendance |
-| `custody-rules` | Chaîne de configuration, règles de publication, workflow, vérification du dossier | Vide : écrit au lot 1 |
+| `custody-protocol` | Enveloppe, objets, JSON strict | Lecture JSON stricte, base64url, empreintes, enveloppe (lecture et vérification ES256 par le JDK) ; depuis le lot 1, les huit types d'objets et le contrôle de leur forme. Aucune dépendance |
+| `custody-rules` | Chaîne de configuration, règles de publication, workflow, vérification du dossier | Depuis le lot 1 : chaîne vérifiée depuis l'ancre, règles de publication, règles d'une transaction objet par objet et dossier complet, avancement. Pur : ni base, ni réseau, ni horloge |
 | `chain-evm` | Couche Ethereum ; seul module avec web3j | Construction d'un transfert EIP-1559, condensat, assemblage d'une signature externe (forme basse de `s`, indice de récupération, contrôle de l'adresse), accès JSON-RPC |
 | `hsm-api` | Contrat d'interface du HSM | Interface `HsmClient` : créer une clé, lire une clé publique, signer un condensat |
 
@@ -126,10 +126,10 @@ Serveur Spring Boot. `127.0.0.1:8083`, préfixe `/hsm/v1`.
 
 Python. Ne fait partie d'aucun serveur.
 
-| Partie | Contenu au lot 0 |
+| Partie | Contenu |
 |---|---|
 | `tools/custody` | Implémentation indépendante du protocole : lire, vérifier **et signer** une enveloppe, créer et ouvrir un fichier de clé, construire les objets |
-| `tools/gen_vectors.py` | Producteur des vecteurs de test |
+| `tools/gen_vectors.py`, `tools/vectorgen` | Producteurs des vecteurs de test ; depuis le lot 1, ceux des règles (forme des objets, chaînes de configuration, transactions) |
 | `tools/proof` | Lanceurs de l'outil Java et de la page de preuve dans Chromium |
 | `tools/tests` | Vecteurs rejoués en Python et dans Chromium, schémas, preuves croisées |
 
@@ -146,13 +146,13 @@ Python. Ne fait partie d'aucun serveur.
 
 Chaque service a sa base PostgreSQL. Celle de la passerelle lui est réservée : sinon le serveur de workflows pourrait effacer la trace d'une transaction exécutée et la rejouer. En local, PostgreSQL est embarqué et les données vont sous `var/` (hors git) ; voir `DECISIONS.md`, décision 3.7.
 
-Au lot 0, aucun service n'a encore de base.
+Au lot 1, aucun service n'a encore de base.
 
 ## 5. Version locale
 
 Tout tourne sur le poste, à l'écoute de `127.0.0.1` seulement.
 
-| Élément | Adresse | État au lot 0 |
+| Élément | Adresse | État actuel |
 |---|---|---|
 | Wallet | `http://localhost:4200` | Servi par `ng serve wallet` |
 | Concepteur | `http://localhost:4201` | Servi par `ng serve designer` |
@@ -170,7 +170,7 @@ Ce que la version locale ne prouve pas : le cloisonnement réseau entre les serv
 | Lot | Contenu | État |
 |---|---|---|
 | 0 — Socle et preuves | Squelettes, protocole écrit, schémas, vecteurs, preuves croisées | **Fait** |
-| 1 — Protocole et règles | `custody-protocol` complet, `custody-rules` | À faire |
+| 1 — Protocole et règles | `custody-protocol` complet, `custody-rules` | **Fait** |
 | 2 — HSM simulé | Les trois opérations, clés chiffrées, journal | À faire |
 | 3 — Passerelle | Contrôles 0 à 13, exécutions reprenables | À faire |
 | 4 — Serveur de workflows | API, cycle de vie, journal | À faire |

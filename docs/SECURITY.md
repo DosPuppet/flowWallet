@@ -1,6 +1,6 @@
 # Sécurité — modèle de menace
 
-Première version, écrite au lot 0 (26/11/2026). Elle sera complétée à chaque lot : un contrôle n'y est déclaré « en place » que lorsqu'un test le prouve.
+Écrite au lot 0, mise à jour au lot 1 (26/11/2026). Elle est complétée à chaque lot : un contrôle n'y est déclaré « en place » que lorsqu'un test le prouve.
 
 ## 1. Ce que l'on protège
 
@@ -26,16 +26,21 @@ Première version, écrite au lot 0 (26/11/2026). Elle sera complétée à chaqu
 
 | Tentative | Ce qui l'arrête | État |
 |---|---|---|
-| Fabriquer une validation | Il n'a aucune clé ; la passerelle vérifie chaque signature avec les clés de la configuration | Signature : en place (lot 0). Règles : lot 1 |
+| Fabriquer une validation | Il n'a aucune clé ; chaque signature est vérifiée avec les clés de la configuration | En place (lots 0 et 1) : `ENV_KEY_UNKNOWN`, `TX_SIGNER_UNKNOWN` |
 | Présenter un objet d'un type pour un autre (une connexion comme validation) | Type dans le contenu et dans l'en-tête protégé de chaque signature ; type attendu contrôlé | En place (lot 0) : `ENV_TYPE_MISMATCH`, `ENV_TYPE_UNEXPECTED` |
-| Modifier une intention après les validations | Toute modification du contenu invalide la signature et change l'empreinte que citent les validations | Signature : en place (lot 0). Chaînage : lot 1 |
+| Modifier une intention après les validations | Toute modification du contenu invalide la signature et change l'empreinte que citent les validations | En place (lots 0 et 1) : `ENV_SIG_INVALID`, `TX_VALIDATION_WRONG_INTENT` |
 | Recoller la signature d'un objet sur un autre | La signature porte sur le contenu exact | En place (lot 0) : `ENV_SIG_INVALID` |
-| Rejouer une validation sur une autre transaction | La validation cite l'empreinte de l'intention | Lot 1 |
-| Sauter une étape ou en changer l'ordre | Chaque validation cite les validations de l'étape précédente | Lot 1 |
+| Rejouer une validation sur une autre transaction | La validation cite l'empreinte de l'intention | En place (lot 1) : `TX_VALIDATION_WRONG_INTENT` |
+| Sauter une étape ou en changer l'ordre | Chaque validation cite les validations de l'étape précédente | En place (lot 1) : `TX_STEP_ORDER`, `TX_QUORUM_NOT_MET` |
+| Faire le quorum avec une seule personne, ou avec le créateur | Créateur, valideurs et expéditeur tous distincts, par personne et par clé | En place (lot 1) : `TX_CREATOR_VALIDATES`, `TX_CREATOR_SENDS`, `TX_PERSON_REPEATED` |
+| Passer outre un rejet en présentant quand même le dossier | Un rejet dans le dossier le fait refuser | En place (lot 1) : `TX_REJECTED` — mais voir la limite 4 : le serveur peut retirer le rejet du dossier |
+| Faire exécuter une transaction selon d'anciennes règles | Le compte, le workflow, les groupes et les clés doivent être identiques dans la version courante | En place (lot 1) : `TX_CONFIG_CHANGED_*` |
+| Faire vivre une intention au-delà de sa durée | Expiration, durée de vie maximale, date de création crédible | En place (lot 1) : `TX_INTENT_EXPIRED`, `TX_INTENT_LIFETIME`, `TX_INTENT_NOT_YET_VALID` |
 | Faire signer par une clé non inscrite | La clé de vérification vient de la configuration, jamais de l'objet | En place (lot 0) : `ENV_KEY_UNKNOWN` |
 | Exploiter deux lectures différentes d'un même texte | JSON strict, base64url strict, trois analyseurs accordés par des vecteurs communs | En place (lot 0) |
 | Appeler le HSM directement | Aucune dépendance ni jeton menant au HSM ; la construction l'interdit | Dépendances : en place (lot 0). Jetons : lots 2 et 3 |
-| Publier une configuration de son cru | Chaîne depuis l'ancre, approbations du quorum des administrateurs de la version précédente | Lots 1 et 3 |
+| Publier une configuration de son cru | Chaîne depuis l'ancre, approbations du quorum des administrateurs de la version précédente | Règles en place (lot 1) : `CFG_*`. Ancre inscrite dans la passerelle : lot 3 |
+| Publier une configuration piégée (un administrateur dans un groupe, une clé pour deux personnes, un workflow qu'une seule personne peut dérouler) | Règles de publication | En place (lot 1) : `CFG_ADMIN_IN_GROUP`, `CFG_KEY_SHARED`, `CFG_WORKFLOW_UNSATISFIABLE` |
 | Figer les applications sur une ancienne configuration | Les applications lisent la version courante auprès de la passerelle | Lots 3, 5, 6 |
 | Effacer la trace d'une exécution pour la rejouer | La base de la passerelle n'est accessible qu'à elle | Lot 3 |
 
@@ -62,7 +67,7 @@ Première version, écrite au lot 0 (26/11/2026). Elle sera complétée à chaqu
 1. **Le code du wallet est servi par un serveur.** Un serveur web compromis peut livrer un code qui vole le mot de passe. La YubiKey réduit ce risque dans la cible.
 2. **Le HSM est simulé** : la clé est dans un logiciel.
 3. **La passerelle est un composant de confiance.**
-4. **Un rejet est appliqué par le serveur** : un serveur compromis pourrait l'ignorer si le quorum est atteint par d'autres.
+4. **Un rejet est appliqué par le serveur** : un serveur compromis pourrait l'ignorer si le quorum est atteint par d'autres. Il en va de même de l'**annulation** par le créateur : le serveur peut ne pas la transmettre. La passerelle refuse un dossier qui contient un rejet, mais ne peut pas savoir qu'on lui en a retiré un.
 5. **La clé d'un utilisateur est liée à un navigateur** ; fichier d'export et mot de passe perdus, il faut un nouvel enrôlement.
 6. **Jetons de service statiques** entre les serveurs ; TLS mutuel plus tard.
 7. **Le cloisonnement réseau n'est pas prouvé en local** : il repose sur les jetons, jusqu'au lot de déploiement.
@@ -70,5 +75,5 @@ Première version, écrite au lot 0 (26/11/2026). Elle sera complétée à chaqu
 
 S'y ajoutent, au lot 0 :
 
-9. **Les serveurs n'ont encore ni authentification ni règle métier** : ce sont des squelettes qui ne répondent que sur leur point d'état.
+9. **Les serveurs n'ont encore ni authentification ni règle métier** : ce sont des squelettes qui ne répondent que sur leur point d'état. Les règles existent (lot 1) mais aucun serveur ne les appelle encore.
 10. **Les clés de `protocol/vectors/` sont publiques.** Elles ne servent qu'aux tests et ne doivent jamais être inscrites dans une configuration réelle ni recevoir de fonds.

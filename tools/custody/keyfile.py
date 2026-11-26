@@ -38,10 +38,21 @@ def _aad(alg: str, pub_b64: str) -> bytes:
     return f"{TYP}:1:{alg}:{pub_b64}".encode("utf-8")
 
 
-def create(private_key: ec.EllipticCurvePrivateKey, password: str, iterations: int = MIN_ITERATIONS) -> bytes:
-    """Produit le texte du fichier de clé (JSON, UTF-8)."""
+def create(
+    private_key: ec.EllipticCurvePrivateKey,
+    password: str,
+    iterations: int = MIN_ITERATIONS,
+    *,
+    salt: bytes | None = None,
+    iv: bytes | None = None,
+) -> bytes:
+    """Produit le texte du fichier de clé (JSON, UTF-8).
+
+    ``salt`` et ``iv`` sont tirés au hasard ; ne les fournir que pour produire des vecteurs de
+    test stables.
+    """
     entry = public_entry(private_key)
-    salt, iv = os.urandom(16), os.urandom(12)
+    salt, iv = salt or os.urandom(16), iv or os.urandom(12)
     pkcs8 = private_key.private_bytes(
         serialization.Encoding.DER,
         serialization.PrivateFormat.PKCS8,

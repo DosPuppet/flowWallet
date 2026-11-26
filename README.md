@@ -14,7 +14,10 @@ Réseau local ou de test uniquement. Le HSM est simulé.
 
 ## État
 
-Lot 0 terminé (26/11/2026) : squelettes des cinq briques, protocole écrit, schémas, vecteurs de test, et preuves que Java, TypeScript (dans Chromium) et Python signent et vérifient les mêmes objets. Les règles métier et les écrans viennent aux lots 1 à 7.
+- **Lot 0** (26/11/2026) : squelettes des cinq briques, protocole écrit, schémas, vecteurs de test, et preuves que Java, TypeScript (dans Chromium) et Python signent et vérifient les mêmes objets.
+- **Lot 1** (26/11/2026) : forme des objets et règles — chaîne de configuration approuvée par quorum, règles de publication, règles d'une transaction (quorums ordonnés, personnes distinctes, configuration inchangée), avec un code de refus et un vecteur de test par règle.
+
+Les serveurs n'appliquent pas encore ces règles : le HSM simulé, la passerelle, le serveur de workflows et les écrans viennent aux lots 2 à 7.
 
 ## Où lire quoi
 

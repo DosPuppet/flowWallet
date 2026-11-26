@@ -241,4 +241,5 @@ Déjà vérifié à l'installation : JDK 25 complet, Angular CLI 22.3.0, nœud l
   - une transaction EIP-1559 assemblée avec une signature externe, identique à celle d'eth-account et acceptée par le nœud local.
 - Versions figées, vérifications, choix et écarts : `docs/DECISIONS.md`.
 - Documentation ajoutée à la demande du 26/11/2026 : `docs/ARCHITECTURE.md`, `docs/FLUX.md`, `docs/CODE.md`.
-- Dépôt git : lot 0 commité sur `main` ; dépôt distant `origin` déclaré, rien n'y a été envoyé. Le lot 1 démarre à votre signal.
+- **Lot 1 terminé.** Objets et contrôle de leur forme ; chaîne de configuration, règles de publication, règles d'une transaction et vérification du dossier dans `custody-rules`. Un vecteur au moins et un code de refus par règle (272 vecteurs, 62 codes) ; vecteurs construits par l'outillage Python, indépendant du code Java. L'annulation par le créateur est devenue un objet signé (`docs/DECISIONS.md`, lot 1).
+- Dépôt git : lot 0 commité et envoyé sur `origin` ; lot 1 commité sur `main`. Le lot 2 démarre à votre signal.

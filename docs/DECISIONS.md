@@ -97,7 +97,59 @@ Ce fichier consigne les versions figées, ce qui a été vérifié par un essai,
 
 ### 5. Questions ouvertes
 
-- Accès SSH à GitHub depuis le poste, nécessaire avant le premier envoi vers `origin`.
-- Annulation d'une transaction par son créateur : objet signé ou non (`docs/PROTOCOL.md`, section 12).
 - Point d'accès Sepolia et ETH de test, pour l'essai manuel du lot 3.
 - Version des binaires PostgreSQL embarqués (décision 3.7).
+
+## Lot 1 — 26/11/2026
+
+Aucune version n'a changé ; aucune dépendance n'a été ajoutée. `custody-rules` ne dépend que de `custody-protocol`, qui ne dépend que du JDK.
+
+### 1. Choix faits en cours de lot
+
+**1.1 — L'annulation est un objet signé** (`custody.cancellation`), signé par le créateur de l'intention et par lui seul. C'était la question laissée ouverte au lot 0. Raison : le principe 1 du plan veut que tout objet qui fait autorité soit signé dans le navigateur, et une annulation arrête une transaction. Comme le rejet, elle est appliquée par le serveur de workflows ; la passerelle ne la voit pas (limite 4 de `SECURITY.md`, étendue à l'annulation).
+
+**1.2 — Les règles ne sont codées qu'en Java.** Le lot 0 a codé l'enveloppe trois fois parce que trois composants la lisent. Les règles de la section 7, elles, ne sont appliquées que par les serveurs. Le critère du plan (« vecteurs produits par un constructeur Python indépendant ») est tenu ainsi : l'outillage Python construit et signe les cas, avec un résultat attendu tiré du texte de `PROTOCOL.md` ; il ne contient aucune règle.
+
+**1.3 — Un seul registre de codes de refus** : l'énumération `ErrorCode` de `custody-protocol` porte les codes `ENV_*`, `OBJ_*`, `CFG_*` et `TX_*`. La passerelle n'aura qu'un type de refus à journaliser.
+
+**1.4 — Précisions apportées aux règles**, là où le plan laissait le détail ouvert (toutes dans `PROTOCOL.md`, section 7) :
+
+- *Intention datée dans le futur* refusée au-delà de 300 secondes d'avance. Sans cette règle, la durée de vie maximale ne borne rien : il suffit de dater l'intention d'un an plus tard.
+- *Listes d'empreintes triées* (`prev`, `validations`) : ordre strictement croissant exigé, pour qu'un ensemble n'ait qu'une écriture.
+- *Approbations* : il en faut au moins le quorum (davantage est admis) ; une seule approbation non valable fait refuser la publication.
+- *Validations d'une étape* : exactement le quorum, comme l'écrit le plan ; une de trop fait refuser le dossier.
+- *Règles de publication ajoutées* : identifiants uniques, administrateurs et utilisateurs dans un même espace de noms, clé valide, quorum des administrateurs atteignable, plafonds de frais cohérents, pas deux comptes sur la même adresse ou la même clé du HSM, un seul workflow par compte et par type.
+- *Workflow réalisable par des personnes distinctes* : contrôlé par une recherche d'affectation, parce que les groupes peuvent se recouvrir ; compter les membres ne suffit pas.
+- *Configuration inchangée (contrôle 8)* : le réseau du compte doit garder le même identifiant de chaîne — le plan ne le citait pas, mais c'est lui qui dit sur quelle chaîne part la transaction. Les libellés ne comptent pas. Les plafonds de frais peuvent changer : ceux de la version courante s'appliquent.
+- *Un administrateur n'est pas un utilisateur* : il ne crée, ne valide ni n'envoie.
+- *Rejet* : mêmes règles qu'une validation (membre du groupe de l'étape en cours, n'ayant pas encore agi).
+
+**1.5 — Deux façons d'appliquer les mêmes règles.** `verifyDossier` juge un dossier complet d'un bloc (passerelle) ; `admitIntent`, `admitValidation`, `admitCancellation` et `progress` le font objet par objet (serveur de workflows). Les deux passent par les mêmes contrôles élémentaires et rendent les mêmes codes.
+
+**1.6 — Vecteurs reproductibles.** L'outillage Python signe de façon déterministe (RFC 6979) et les fichiers de clé des vecteurs ont un sel et un vecteur d'initialisation fixes. Régénérer redonne les mêmes fichiers à l'octet près ; un test (`test_vectors_reproducible.py`) refuse un fichier de vecteurs qui ne correspond plus à son producteur. Les fichiers de clé produits pour un usage réel gardent un aléa.
+
+**1.7 — Clé publique canonique dans les schémas.** Le motif des schémas refuse maintenant une clé publique dont le base64url n'est pas canonique, comme le fait le lecteur Java.
+
+### 2. Critère d'acceptation du lot
+
+| Critère du plan | Tenu par |
+|---|---|
+| Un test par règle | Un vecteur au moins par règle : 86 pour la forme des objets, 62 pour la chaîne de configuration, 124 pour les transactions |
+| Chaque cas de refus rend son propre code | 62 codes `OBJ_*`, `CFG_*` et `TX_*` ; `RuleCoverageTest` échoue si l'un d'eux n'est atteint par aucun test |
+| Vecteurs produits par un constructeur Python indépendant | `tools/vectorgen/` (décision 1.2) |
+
+Contrôle de sensibilité fait le 26/11/2026 : quatre règles ont été désactivées tour à tour dans le code (personnes distinctes, quorum des administrateurs, workflow réalisable, ordre des étapes) ; les vecteurs correspondants ont échoué à chaque fois, et eux seuls.
+
+`TX_KEY_REPEATED` n'est atteignable par aucun vecteur : il faudrait une configuration que la chaîne refuse déjà. Le contrôle est gardé par prudence et éprouvé par un test direct.
+
+### 3. Écarts par rapport au plan
+
+| Écart | Raison |
+|---|---|
+| Nouvel objet `custody.cancellation` | Décision 1.1 |
+| `tools/gen_vectors.py` est devenu le lanceur d'un paquet `tools/vectorgen/` | Un producteur par fichier de vecteurs |
+
+### 4. Questions ouvertes
+
+- Règles de la connexion et de l'enrôlement : au lot 4, avec le serveur de workflows.
+- Durée de vie de l'ordre d'envoi : libre aujourd'hui.

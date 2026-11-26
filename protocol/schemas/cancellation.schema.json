@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flowwallet:schema:cancellation",
+  "title": "Annulation",
+  "description": "Annulation d'une transaction par son créateur. Comme le rejet, elle est appliquée par le serveur de workflows.",
+  "allOf": [
+    {
+      "$ref": "urn:flowwallet:schema:common#/$defs/signedContent"
+    }
+  ],
+  "type": "object",
+  "properties": {
+    "typ": {
+      "const": "custody.cancellation"
+    },
+    "intent": {
+      "description": "Empreinte de l'intention annulée.",
+      "allOf": [
+        {
+          "$ref": "urn:flowwallet:schema:common#/$defs/hash"
+        }
+      ]
+    },
+    "comment": {
+      "type": "string",
+      "maxLength": 500
+    }
+  },
+  "required": [
+    "intent"
+  ],
+  "unevaluatedProperties": false
+}
