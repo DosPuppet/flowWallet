@@ -9,6 +9,7 @@ export * from './bytes';
 export * from './envelope';
 export * from './errors';
 export * from './key-file';
+export * from './key-vault';
 export * from './keys';
 export * from './signer';
 export * from './strict-json';

@@ -236,7 +236,8 @@ class Gateway(Process):
     """Passerelle de signature, avec sa base PostgreSQL embarquée."""
 
     def __init__(self, work_dir: Path, *, anchor: str | None, hsm_url: str, rpc_url: str, port: int | None = None,
-                 token: str | None = GATEWAY_TOKEN, hsm_token: str | None = HSM_TOKEN, wait: bool = True):
+                 token: str | None = GATEWAY_TOKEN, hsm_token: str | None = HSM_TOKEN, wait: bool = True,
+                 allowed_origins: list | None = None):
         self.port = port or free_port()
         self.url = f"http://127.0.0.1:{self.port}"
         self.token = token
@@ -250,6 +251,8 @@ class Gateway(Process):
             f"--gateway.hsm.url={hsm_url}", f"--gateway.networks.local.rpc-url={rpc_url}",
             "--gateway.resume-interval-ms=300", "--gateway.resume-initial-delay-ms=300",
         ]
+        if allowed_origins:
+            command.append("--gateway.allowed-origins=" + ",".join(allowed_origins))
         super().__init__("gateway", command, work_dir, env)
         if wait:
             self.wait_for(f"{self.url}/gateway/v1/status")
@@ -287,10 +290,12 @@ class WorkflowServer(Process):
     """Serveur de workflows, avec sa base PostgreSQL embarquée. Il ne reçoit aucun secret du HSM."""
 
     def __init__(self, work_dir: Path, *, gateway_url: str, gateway_token: str | None = GATEWAY_TOKEN,
-                 bootstrap_code: str | None = BOOTSTRAP_CODE, wait: bool = True):
-        self.port = free_port()
+                 bootstrap_code: str | None = BOOTSTRAP_CODE, wait: bool = True, port: int | None = None,
+                 allowed_origins: list | None = None, public_url: str | None = None):
+        self.port = port or free_port()
         self.url = f"http://127.0.0.1:{self.port}"
-        self.public_url = f"http://localhost:{self.port}"
+        # L'adresse sous laquelle les navigateurs joignent le serveur : c'est le « aud » d'une connexion.
+        self.public_url = public_url or f"http://localhost:{self.port}"
         self.data_dir = work_dir / "workflow" / "pg"
         env = _service_env(
             WORKFLOW_GATEWAY_ACCESS_TOKEN=gateway_token, WORKFLOW_BOOTSTRAP_CODE=bootstrap_code,
@@ -301,6 +306,8 @@ class WorkflowServer(Process):
             f"--workflow.gateway.url={gateway_url}", f"--workflow.public-url={self.public_url}",
             "--workflow.track-interval-ms=300",
         ]
+        if allowed_origins:
+            command.append("--workflow.allowed-origins=" + ",".join(allowed_origins))
         super().__init__("workflow", command, work_dir, env)
         if wait:
             self.wait_for(f"{self.url}/api/status")

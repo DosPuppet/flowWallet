@@ -180,3 +180,8 @@ export function newObjectId(): string {
 export function encodeContent(content: SignedContent): Bytes {
   return utf8(JSON.stringify(content));
 }
+
+/** Date courante au format du protocole : secondes depuis le 1er janvier 1970. */
+export function nowSeconds(): number {
+  return Math.floor(Date.now() / 1000);
+}

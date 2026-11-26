@@ -1,0 +1,4 @@
+{
+  "apiUrl": "http://localhost:8081",
+  "gatewayUrl": "http://localhost:8082"
+}

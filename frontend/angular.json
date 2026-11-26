@@ -25,6 +25,7 @@
               }
             ],
             "styles": [
+              "projects/shared/src/styles/base.css",
               "projects/wallet/src/styles.css"
             ]
           },
@@ -91,6 +92,7 @@
               }
             ],
             "styles": [
+              "projects/shared/src/styles/base.css",
               "projects/designer/src/styles.css"
             ]
           },
