@@ -1,6 +1,6 @@
 # Workflows, flux et échanges
 
-État aux lots 5 et 6 (26/11/2026). Ce document décrit qui parle à qui, dans quel ordre et avec quels objets. Le format de ces objets est dans `PROTOCOL.md` ; les composants sont décrits dans `ARCHITECTURE.md`.
+État au lot 7 (26/11/2026). Ce document décrit qui parle à qui, dans quel ordre et avec quels objets. Le format de ces objets est dans `PROTOCOL.md` ; les composants sont décrits dans `ARCHITECTURE.md`.
 
 Chaque flux porte son état :
 
@@ -218,7 +218,7 @@ sequenceDiagram
 
 - L'empreinte de la version initiale passe de l'administrateur à l'exploitant par un canal que le serveur de workflows ne contrôle pas : c'est ce qui fait de l'ancre une ancre.
 - Le serveur n'est initialisé que lorsque la passerelle a accepté la version : tant que ce n'est pas le cas, personne ne peut se connecter.
-- Le jeu de démonstration (`tools/proof/demo.py`) connaît la version initiale avant de lancer la passerelle : il lui donne l'ancre tout de suite, et la première proposition est acceptée. Le test du concepteur, lui, joue l'ordre réel : la passerelle n'est lancée qu'une fois l'empreinte lue à l'écran.
+- Le jeu de démonstration (`tools/proof/demo.py`) connaît la version initiale avant de lancer la passerelle : il lui donne l'ancre tout de suite, et la première proposition est acceptée. Le test du concepteur, lui, joue l'ordre réel : la passerelle n'est lancée qu'une fois l'empreinte lue à l'écran. Avec le lancement en une commande, c'est `python tools/run_local.py anchor <empreinte>` qui tient le rôle de l'exploitant (`EXPLOITATION.md`, section 3).
 - À l'écran, la version signée et le code d'initialisation sont gardés le temps de l'onglet (`sessionStorage`) pour pouvoir « proposer de nouveau » sans resigner ; ils en sont retirés dès que le système est initialisé.
 
 ### Enrôlement

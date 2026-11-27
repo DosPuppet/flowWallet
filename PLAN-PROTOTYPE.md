@@ -71,13 +71,13 @@ Tout tourne sur le poste, sous WSL, à l'adresse `localhost`, sans VPS et sans n
 | Plusieurs utilisateurs | Un profil de navigateur ou une fenêtre privée par personne ; chacun a sa propre clé |
 | Jeu de démonstration | Un script crée administrateurs, utilisateurs, groupes, workflow et compte, avec des fichiers de clé à importer |
 
-Une commande démarrera l'ensemble (`python tools/run_local.py`) et une autre l'arrêtera. L'outillage est installé (section suivante).
+Une commande démarre l'ensemble (`python tools/run_local.py start`) et une autre l'arrête (`python tools/run_local.py stop`). L'outillage est installé (section suivante).
 
 Ce que la version locale ne prouve pas : le cloisonnement réseau entre les serveurs (il repose sur des jetons distincts) et le déploiement par Docker Compose.
 
 ## Environnement de développement
 
-Installé le 25/11/2026 dans l'espace de l'utilisateur, sans droits d'administrateur et sans modifier le profil du shell. Avant toute commande : `source ./env.sh`.
+Installé le 25/11/2026 dans l'espace de l'utilisateur, sans droits d'administrateur et sans modifier le profil du shell. Avant toute commande : `source ./env.sh`. Sur un autre poste, `bash tools/install.sh` refait cette installation (`docs/EXPLOITATION.md`, section 1).
 
 | Outil | Version | Emplacement |
 |---|---|---|
@@ -248,4 +248,5 @@ Déjà vérifié à l'installation : JDK 25 complet, Angular CLI 22.3.0, nœud l
 - **Lot 4 terminé.** Serveur de workflows : initialisation avec un code d'initialisation et l'ancre de la passerelle, enrôlement par invitation, connexion par défi signé, brouillons figés puis approuvés et publiés par la passerelle, tâches, cycle de vie complet, journal. Parcours complet par l'API sur quatre processus réels ; aucune dépendance ni jeton menant au HSM (`docs/DECISIONS.md`, lot 4 ; interface dans `docs/API.md`).
 - **Lot 5 terminé.** Wallet : première connexion (clé créée et chiffrée dans le navigateur, export obligatoire, demande d'enrôlement), connexion, mes tâches, nouvelle transaction, valider, rejeter, envoyer, annuler, historique, ma clé. Le scénario de démonstration est joué dans Chromium depuis cinq navigateurs isolés, jusqu'au transfert sur le nœud local ; ce que rend le serveur de workflows est revérifié à l'écran (`docs/DECISIONS.md`, lot 5).
 - **Lot 6 terminé.** Concepteur : initialisation (l'écran donne l'ancre à inscrire dans la passerelle), invitations, utilisateurs, groupes, réseaux, comptes, éditeur d'étapes, version figée puis approuvée, versions, journal. Sept personnes dans sept navigateurs isolés, en partant d'une pile vide : un workflow créé et approuvé à l'écran s'applique dans le wallet (`docs/DECISIONS.md`, lot 6).
-- Dépôt git : lots 0 à 6 commités sur `main`. Le lot 7 démarre à votre signal.
+- **Lot 7 terminé.** Livraison locale : `bash tools/install.sh` installe l'outillage dans l'espace de l'utilisateur ; `python tools/run_local.py start --demo` lance le nœud local, les trois serveurs et les postes des deux applications, avec le jeu de démonstration ; `stop` arrête tout, les données restant sous `var/`. Scénario pas à pas dans `docs/DEMONSTRATION.md` (`docs/DECISIONS.md`, lot 7). L'essai sur Sepolia vient dans un second temps.
+- Dépôt git : lots 0 à 7 commités sur `main`. L'essai sur poste vierge reste à faire aboutir ; Sepolia vient dans un second temps.

@@ -437,3 +437,74 @@ Dix tests dans Chromium ; s'y ajoutent les tests unitaires du document de travai
 - Essai sur Sepolia (lot 3) : toujours en attente d'un point d'accès et d'ETH de test ; il peut maintenant se faire depuis les écrans.
 - Lancement en une commande et rangement des secrets : lot 7.
 
+## Lot 7 — 26/11/2026
+
+Aucune version n'a changé ; aucune dépendance n'a été ajoutée. Le lot se joue sur la chaîne locale ; l'essai sur Sepolia vient dans un second temps, à la demande.
+
+### 1. Vérifications faites par un essai
+
+| Point | Résultat |
+|---|---|
+| `anvil --state <fichier>` garde-t-il la chaîne d'un lancement à l'autre ? | Oui après un arrêt normal (SIGTERM) : blocs, soldes, reçus et numéros d'ordre se retrouvent. Non après un arrêt brutal (SIGKILL), sauf avec `--state-interval 1`, qui écrit l'état chaque seconde : c'est le réglage retenu |
+| Le Node.js d'Ubuntu 26.04 convient-il à Angular 22 ? | Non : le système propose 22.22.1, Angular CLI 22.3.0 exige 22.22.3 ou plus, 24.15 ou plus, ou 26. Le poste de développement avait reçu Node.js 24.18.0 d'un dépôt tiers. D'où la décision 2.9 |
+| Adresses de téléchargement du JDK, de Foundry et de Node.js | Éprouvées pour `x86_64` ; celles pour `aarch64` répondent, sans avoir été installées |
+| `cast send` et `eth_sendTransaction` depuis un compte de départ d'anvil | Acceptés par le nœud local ; c'est ce que fait `run_local.py fund` |
+| Comment savoir si un port local est pris ? | Sur ce poste (WSL en réseau « miroir »), une connexion à un port local où rien n'écoute n'est pas refusée : elle attend. Le lancement local essaie donc de prendre le port, ce qui répond tout de suite |
+| La version locale sur ses ports par défaut | Lancée sur ce poste avec le jeu de démonstration, deux postes ouverts dans Chromium par `http://localhost:4200` et `4201`, puis arrêtée et effacée |
+
+### 2. Choix faits en cours de lot
+
+**2.1 — Une commande, des sous-commandes.** `python tools/run_local.py start` démarre, `stop` arrête ; s'y ajoutent `status`, `anchor`, `fund`, `balance`, `reset`. Les noms de commandes sont en anglais, comme les identifiants du code ; tout ce que la commande écrit est en français.
+
+**2.2 — Des processus détachés, retrouvés par numéro et instant de démarrage.** `start` rend la main quand tout répond ; les processus lui survivent. Chacun est enregistré avec son numéro et l'instant de démarrage que donne le noyau : `stop` ne peut pas viser un autre programme qui aurait repris le numéro. Aucun arrêt par motif de nom.
+
+**2.3 — `start` lance ce qui ne tourne pas.** Relancé alors que tout tourne, il ne fait rien ; après la panne d'un service, il relance ce service seul. Un port pris est signalé avant le lancement du service concerné.
+
+**2.4 — Le mode se fixe au premier lancement** : jeu de démonstration, ou mise en service à l'écran. Le jeu de démonstration est mis en place par l'API du serveur de workflows, avec les clés de test publiques (`tools/proof/demo.py`, le même que pour les tests du wallet).
+
+**2.5 — Un poste par personne.** Le navigateur range une clé par origine web. Plutôt que d'exiger sept profils de navigateur, la commande sert la même application sur plusieurs ports : wallets sur les ports pairs à partir de 4200, concepteurs sur les ports impairs à partir de 4201. Les serveurs n'admettent que ces origines. C'est une commodité de démonstration : en exploitation, chacun a son poste et il n'y a que deux origines (limite 31).
+
+**2.6 — Les applications sont servies construites**, par un serveur de fichiers de l'outillage, et non par `ng serve` : c'est l'artefact livré qui est montré. Ce serveur de fichiers n'est pas un serveur de production.
+
+**2.7 — La version locale tourne sur sa copie des constructions** (`var/run/artifacts`), refaite à chaque `start` où rien ne tourne. Reconstruire le dépôt ou lancer les tests pendant une démonstration ne lui retire donc rien ; `start` ne reconstruit pas tant que des processus tournent.
+
+**2.8 — Secrets tirés au hasard, par installation**, dans `var/run/secrets.json` (lisible du seul propriétaire), remis à chaque service par son environnement et jamais par sa ligne de commande. Cela clôt la question ouverte des lots 2 et 4. Les secrets de test, publics, restent ceux des seuls tests.
+
+**2.9 — L'installation tient en un script, sans administrateur.** `tools/install.sh` installe le JDK, Foundry, Angular CLI, l'environnement Python, Chromium et les dépendances Angular dans l'espace de l'utilisateur, et un Node.js si celui du poste manque ou ne convient pas. `env.sh` n'exige plus Maven (le wrapper suffit) et connaît le Node.js de l'utilisateur. Restent à l'administrateur : git, curl, tar, Python avec `venv`, et les bibliothèques du système dont Chromium a besoin sur un poste sans environnement graphique.
+
+**2.10 — L'ancre s'inscrit à la main.** En mise en service à l'écran, la passerelle n'est lancée que par `run_local.py anchor <empreinte>`. La commande `status` montre l'empreinte qu'annonce le serveur de workflows, mais ne l'inscrit jamais d'elle-même : c'est à l'exploitant de la comparer à l'écran de l'administrateur. Une ancre qui n'a rien fait accepter se remplace ; ensuite, elle ne se change plus.
+
+**2.11 — La chaîne locale est gardée** (`var/anvil/state.json`) : sans cela, un arrêt effacerait les soldes et les numéros d'ordre que la passerelle et le serveur de workflows, eux, n'oublient pas.
+
+**2.12 — Réglages par défaut des services.** La version locale tourne avec les intervalles par défaut (reprise et suivi toutes les deux secondes), pas avec les intervalles raccourcis des tests.
+
+**2.13 — Validité d'une minute.** Le wallet propose « 1 minute » parmi les durées de validité, pour que l'expiration se démontre sans attendre une heure.
+
+**2.14 — Le poste vierge est joué par un conteneur** (`tools/fresh-install`) : une image Ubuntu 26.04 avec les seuls prérequis, le dépôt tel que git le donne, un utilisateur sans droits qui lance `tools/install.sh`, puis les trois suites et la version locale. Le fichier qui construit l'image suit la procédure de `EXPLOITATION.md` ligne à ligne.
+
+### 3. Critère d'acceptation du lot
+
+| Critère du plan | Tenu par |
+|---|---|
+| Lancement en une commande | `python tools/run_local.py start` et `stop`. `tools/tests/test_run_local.py` appelle la commande comme depuis un terminal : tout démarre avec le jeu de démonstration ; chaque service ne reçoit que ses secrets ; arrêt puis reprise avec la chaîne, les clés et l'historique ; service tué puis relancé seul ; port pris signalé ; `reset` sous confirmation |
+| Scénario de démonstration | `docs/DEMONSTRATION.md`, à suivre à la main. Ses actes 1 à 3 (transfert à cinq signatures constaté sur le nœud, rejet, expiration) sont joués dans Chromium sur la version lancée par la commande, un poste par personne ; les suivants le sont par les tests des lots 5 et 6 |
+| Mise en service à l'écran | Même fichier de tests : sans jeu de démonstration, la passerelle ne démarre qu'avec l'ancre lue à l'écran du concepteur ; une ancre fausse ne fait rien accepter et se corrige ; une fois la configuration en place, l'ancre ne se change plus |
+| Documentation | `EXPLOITATION.md` (installer, lancer en une commande, données, secrets, pannes), `DEMONSTRATION.md`, `README.md` |
+| Sur un poste vierge : installation selon la procédure, puis scénario complet | `bash tools/fresh-install/run.sh` : un conteneur Ubuntu 26.04 avec les seuls prérequis, `tools/install.sh` lancé par un utilisateur sans droits, les trois suites, puis `run_local.py start --demo`. **Pas encore tenu.** Premier essai : l'installation est passée jusqu'aux outils Python (Node.js, JDK, Foundry et Angular CLI téléchargés, avec reprises automatiques), puis Chromium n'a pas pu s'installer, faute de `libatomic1` sur un Ubuntu minimal ; ce paquet a été ajouté aux prérequis. Second essai interrompu avant sa fin, avec la session. Les trois suites et `run_local.py start --demo` n'ont donc pas encore tourné sur le poste vierge : l'essai est à refaire |
+
+Ce que la preuve ne couvre pas : un vrai poste WSL neuf (le poste vierge est un conteneur Linux), et un navigateur Windows tenu par une personne (les écrans sont pilotés dans un Chromium sans affichage).
+
+### 4. Écarts par rapport au plan
+
+| Écart | Raison |
+|---|---|
+| `python tools/run_local.py` seul ne lance rien : il faut `start` | Une même commande démarre, arrête et décrit (2.1) |
+| Sept adresses au lieu de deux, avec le jeu de démonstration | Un poste par personne dans un seul navigateur (2.5) ; « un profil de navigateur ou une fenêtre privée par personne », prévu par le plan, reste possible avec `--wallets 1 --designers 1` |
+| Le script d'installation et le conteneur de poste vierge, absents du plan | Sans eux, « installation selon la procédure » ne se vérifiait pas |
+
+### 5. Questions ouvertes
+
+- **Sepolia**, dans un second temps : il faudra un point d'accès (URL d'un fournisseur), de l'ETH de test sur l'adresse du compte, et une option du lancement local pour donner ce point d'accès à la passerelle (`gateway.networks.sepolia.rpc-url`). Le concepteur sait déjà déclarer le réseau.
+- L'accès depuis un navigateur Windows à la version lancée sous WSL repose sur le partage de `localhost` entre Windows et WSL (réseau « miroir » sur ce poste) : il n'a pas été éprouvé, les tests pilotant un Chromium lancé sous WSL.
+- Déploiement (Docker Compose, TLS, cloisonnement réseau) : hors du prototype local.
+

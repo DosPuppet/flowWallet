@@ -27,7 +27,7 @@ Réseau local ou de test uniquement. Le HSM est simulé.
 
 - **Lot 6** (26/11/2026) : concepteur — initialisation et ancre, invitations, utilisateurs, groupes, réseaux, comptes, éditeur d'étapes, version figée puis approuvée, versions, journal. Un workflow créé et approuvé à l'écran par deux administrateurs s'applique dans le wallet de cinq utilisateurs.
 
-La livraison locale (lancement en une commande) vient au lot 7.
+- **Lot 7** (26/11/2026) : livraison locale — installation de l'outillage par un script, lancement de l'ensemble en une commande sur une chaîne locale, jeu de démonstration, scénario à suivre pas à pas.
 
 ## Où lire quoi
 
@@ -41,9 +41,21 @@ La livraison locale (lancement en une commande) vient au lot 7.
 | [docs/CODE.md](docs/CODE.md) | L'organisation du code et ses conventions |
 | [docs/SECURITY.md](docs/SECURITY.md) | Le modèle de menace et les limites connues |
 | [docs/EXPLOITATION.md](docs/EXPLOITATION.md) | Installer, construire, tester, lancer |
+| [docs/DEMONSTRATION.md](docs/DEMONSTRATION.md) | Le scénario de démonstration, pas à pas |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Versions figées, vérifications, choix et écarts |
 
-## En bref
+## Essayer
+
+```bash
+bash tools/install.sh                        # une fois : outillage dans l'espace de l'utilisateur
+source ./env.sh
+python tools/run_local.py start --demo       # tout démarrer, avec le jeu de démonstration
+python tools/run_local.py stop               # tout arrêter
+```
+
+La commande écrit les adresses des postes, les fichiers de clé à importer et leur mot de passe. Le déroulé est dans [docs/DEMONSTRATION.md](docs/DEMONSTRATION.md).
+
+## Vérifier
 
 ```bash
 source ./env.sh

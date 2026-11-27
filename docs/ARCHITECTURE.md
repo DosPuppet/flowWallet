@@ -1,6 +1,6 @@
 # Architecture de l'application
 
-État aux lots 5 et 6 (26/11/2026). Ce document décrit les composants, ce que chacun contient et ce qui les sépare. Les échanges entre eux sont dans `FLUX.md`, l'organisation du code dans `CODE.md`, le format des objets signés dans `PROTOCOL.md`.
+État au lot 7 (26/11/2026). Ce document décrit les composants, ce que chacun contient et ce qui les sépare. Les échanges entre eux sont dans `FLUX.md`, l'organisation du code dans `CODE.md`, le format des objets signés dans `PROTOCOL.md`.
 
 ## 1. Vue d'ensemble
 
@@ -165,7 +165,8 @@ Python. Ne fait partie d'aucun serveur.
 | `tools/proof` | Lanceurs de l'outil Java, de la page de preuve dans Chromium et des services (`stack`) ; scénario signé par l'outillage (`scenario`) ; **jeu de démonstration** (`demo`) ; service des deux applications construites (`webapps`) |
 | `tools/tests` | Vecteurs rejoués en Python et dans Chromium, schémas, preuves croisées, parcours par l'API, et **parcours dans le navigateur** (`test_wallet.py`, `test_designer.py`, sur `browser_support.py`) |
 
-À venir : lancement local en une commande (lot 7).
+| `tools/run_local.py`, `tools/localrun` | **Lancement local en une commande** : démarrer, arrêter, décrire, inscrire l'ancre, alimenter une adresse (`EXPLOITATION.md`, section 3) |
+| `tools/install.sh`, `tools/fresh-install` | Installation de l'outillage dans l'espace de l'utilisateur ; la même procédure rejouée dans un conteneur qui tient lieu de poste vierge |
 
 ## 4. Données
 
@@ -207,16 +208,38 @@ Les deux bases sont deux serveurs PostgreSQL distincts : le serveur de workflows
 
 ## 5. Version locale
 
-Tout tourne sur le poste, à l'écoute de `127.0.0.1` seulement.
+Tout tourne sur le poste, à l'écoute de `127.0.0.1` seulement, et se lance en une commande : `python tools/run_local.py start` (`EXPLOITATION.md`, section 3). La commande lance, dans l'ordre, le nœud, le HSM simulé, la passerelle, le serveur de workflows, puis les postes ; elle remet à chaque service ses seuls secrets.
 
-| Élément | Adresse | État actuel |
+```mermaid
+flowchart LR
+    subgraph postes["Postes : un par personne"]
+        W["Wallet<br/>4200, 4202, 4204…"]
+        D["Concepteur<br/>4201, 4203…"]
+    end
+    WS["Serveur de workflows<br/>8081"]
+    GW["Passerelle de signature<br/>8082"]
+    HSM["HSM simulé<br/>8083"]
+    N[("Nœud Ethereum local<br/>anvil, 8545")]
+
+    postes -->|"objets signés"| WS
+    postes -.->|"configuration, en lecture"| GW
+    WS -->|"dossier d'autorisation"| GW
+    GW -->|"condensat à signer"| HSM
+    GW -->|"transaction signée"| N
+```
+
+| Élément | Adresse | Servi ou lancé par |
 |---|---|---|
-| Wallet | `http://localhost:4200` | Complet ; servi par `ng serve wallet` |
-| Concepteur | `http://localhost:4201` | Complet ; servi par `ng serve designer` |
-| Serveur de workflows | `http://127.0.0.1:8081` | Complet |
-| Passerelle de signature | `http://127.0.0.1:8082` | Complète |
-| HSM simulé | `http://127.0.0.1:8083` | Complet : les trois opérations, avec jeton |
-| Nœud Ethereum local | `http://127.0.0.1:8545` (anvil) | Lancé par les tests de `chain-evm` sur un port libre |
+| Wallet | `http://localhost:4200`, puis un port pair par poste supplémentaire | Les fichiers de `ng build wallet`, par un serveur de fichiers de l'outillage |
+| Concepteur | `http://localhost:4201`, puis un port impair par poste supplémentaire | Les fichiers de `ng build designer`, de même |
+| Serveur de workflows | `http://127.0.0.1:8081` | `java -jar`, avec le jeton de la passerelle et le code d'initialisation |
+| Passerelle de signature | `http://127.0.0.1:8082` | `java -jar`, avec son ancre, son jeton et celui du HSM ; pas avant que l'ancre soit connue |
+| HSM simulé | `http://127.0.0.1:8083` | `java -jar`, avec son jeton et sa clé maîtresse |
+| Nœud Ethereum local | `http://127.0.0.1:8545` | `anvil`, dont l'état est gardé dans `var/anvil` |
+
+Un **poste** est une origine web : le navigateur y range une clé, et une seule. Servir la même application sur plusieurs ports permet à plusieurs personnes de tenir dans un seul navigateur, un onglet chacune. Les serveurs n'admettent que les origines des postes lancés.
+
+Les données, les secrets et les sorties sont sous `var/` (hors git). Le lancement local ne contient aucune règle : il lance des processus, leur remet leurs secrets et les arrête par leur numéro.
 
 `http://localhost` est traité par le navigateur comme une origine sécurisée : WebCrypto y fonctionne sans certificat (vérifié dans Chromium par `tools/tests/test_proof_browser.py`).
 
@@ -233,4 +256,4 @@ Ce que la version locale ne prouve pas : le cloisonnement réseau entre les serv
 | 4 — Serveur de workflows | API, cycle de vie, journal | **Fait** |
 | 5 — Wallet | Écrans de l'utilisateur | **Fait** |
 | 6 — Concepteur | Écrans de l'administrateur | **Fait** |
-| 7 — Livraison locale | Lancement en une commande, scénario de démonstration | À faire |
+| 7 — Livraison locale | Lancement en une commande, procédure d'installation, scénario de démonstration | **Fait** |

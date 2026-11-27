@@ -1,6 +1,6 @@
 # Architecture du code
 
-État aux lots 5 et 6 (26/11/2026). Ce document dit où se trouve chaque chose dans le dépôt, comment les modules dépendent les uns des autres et quelles conventions suit le code. Les composants vus de l'extérieur sont dans `ARCHITECTURE.md`.
+État au lot 7 (26/11/2026). Ce document dit où se trouve chaque chose dans le dépôt, comment les modules dépendent les uns des autres et quelles conventions suit le code. Les composants vus de l'extérieur sont dans `ARCHITECTURE.md`.
 
 ## 1. Arborescence
 
@@ -16,7 +16,7 @@ flowWallet/
     vectors/              vecteurs de test communs aux trois langages
   backend/                Java : un projet Maven à huit modules, avec wrapper
   frontend/               TypeScript : un espace de travail Angular à trois projets
-  tools/                  Python : implémentation indépendante, vecteurs, jeu de démonstration, tests par l'API et dans le navigateur
+  tools/                  Python : implémentation indépendante, vecteurs, jeu de démonstration, tests par l'API et dans le navigateur, installation et lancement local
   var/                    données locales ; hors git
   documents/              documents de cadrage ; hors git
 ```
@@ -313,7 +313,7 @@ Elle ne fait partie d'aucune application et n'est servie que par les tests (`too
 | `proof/stack.py` | Lance nœud anvil, HSM simulé, passerelle et serveur de workflows comme de vrais processus ; relais JSON-RPC qui peut retenir la diffusion |
 | `proof/scenario.py` | Le scénario de démonstration, construit et signé à l'instant courant |
 | `proof/demo.py` | Jeu de démonstration : met une pile en service par l'API (enrôlements, initialisation, configuration publiée), écrit les fichiers de clé des personnages |
-| `proof/webapps.py` | Construit les deux applications et sert chacune sur sa propre origine, avec son `config.json` |
+| `proof/webapps.py` | Construit les deux applications et sert chacune sur sa propre origine, avec son `config.json` ; sert aux tests et au lancement local |
 | `tests/conftest.py` | Fixtures : vecteurs, outil Java, Chromium |
 | `tests/test_vectors_python.py` | Vecteurs communs rejoués en Python |
 | `tests/test_proof_browser.py` | Vecteurs communs rejoués dans Chromium |
@@ -326,7 +326,17 @@ Elle ne fait partie d'aucune application et n'est servie que par les tests (`too
 | `tests/test_designer.py` | Le concepteur dans Chromium, sept personnes, en partant d'une pile vide : initialisation et ancre, invitations, éditeur d'étapes, approbation, application dans le wallet ; nouvelle version ; refus ; serveur malhonnête |
 | `tests/test_schemas.py` | Schémas JSON contre les vecteurs ; accord entre les schémas et le lecteur d'objets Java |
 | `tests/test_vectors_reproducible.py` | Les fichiers de vecteurs sont ceux que les producteurs écrivent |
+| `run_local.py` | La commande du lancement local : `start`, `status`, `stop`, `anchor`, `fund`, `balance`, `reset` ; elle ne fait qu'analyser la ligne de commande et afficher |
+| `localrun/layout.py` | Dossier des données, ports, postes, état (`state.json`) et secrets (`secrets.json`) d'une installation locale |
+| `localrun/processes.py` | Processus détachés : lancer, savoir s'ils tournent (numéro **et** instant de démarrage), attendre qu'ils répondent, arrêter |
+| `localrun/launcher.py` | L'ordre de lancement, l'environnement de chaque service, la mise en place du jeu de démonstration, l'ancre, l'arrêt, l'état |
+| `localrun/serve_app.py` | Le processus qui sert une application construite sur le port d'un poste |
+| `install.sh` | Installe l'outillage dans l'espace de l'utilisateur (JDK, Foundry, Angular CLI, environnement Python, Chromium, dépendances Angular) |
+| `fresh-install/Dockerfile`, `run.sh`, `check.sh` | La procédure d'installation rejouée sur un poste vierge, joué par un conteneur : prérequis, `install.sh`, trois suites, version locale |
+| `tests/test_run_local.py` | La commande de lancement, appelée comme depuis un terminal : jeu de démonstration et scénario dans Chromium, secrets de chaque processus, arrêt et reprise, service tué puis relancé, port pris, `reset`, mise en service à l'écran avec l'ancre |
 | `requirements.txt`, `pytest.ini` | Dépendances et réglages de pytest |
+
+Le lancement local (`localrun`) reprend de `proof` la construction des jars et des applications, le jeu de démonstration et le serveur de fichiers ; il n'en reprend pas les secrets de test : les siens sont tirés au hasard à la première utilisation. `proof` lance des processus le temps d'un test, sur des ports libres ; `localrun` lance des processus qui survivent à la commande, sur les ports de la version locale.
 
 ## 5. Trois implémentations, un même découpage
 

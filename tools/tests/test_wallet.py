@@ -158,6 +158,30 @@ def test_expired_transaction_is_shown_as_expired(world):
     expect(history.locator("tr", has=history.locator(f"a[href$='{intent_hash}']")).get_by_test_id("state")).to_have_text("Expirée")
 
 
+def test_an_amount_above_the_balance_is_refused_at_send_and_stays_ready(world):
+    w = world
+    intent_hash = create_transaction(w, "50")
+    validate(w, "chloe", intent_hash, 1)
+    validate(w, "david", intent_hash, 2)
+    validate(w, "emma", intent_hash, 2)
+    fanny = w.people["fanny"]
+    page = open_task(fanny, intent_hash)
+    hsm_journal = len(w.hsm.journal())
+
+    page.get_by_role("button", name="Envoyer la transaction").click()
+    fanny.sign("Signer l'ordre d'envoi")
+
+    # La passerelle refuse avant toute signature du HSM ; la transaction reste à envoyer, ou à annuler.
+    expect(page.get_by_role("alert")).to_contain_text("GW_INSUFFICIENT_BALANCE")
+    expect(state_of(fanny)).to_have_text("Validée, prête à envoyer")
+    assert len(w.hsm.journal()) == hsm_journal
+    expect(page.get_by_role("button", name="Envoyer la transaction")).to_be_visible()
+    bruno = w.people["bruno"]
+    bruno.goto(f"/transactions/{intent_hash}").get_by_role("button", name="Annuler la transaction").click()
+    bruno.sign("Signer l'annulation")
+    expect(state_of(bruno)).to_have_text("Annulée")
+
+
 # --- Le serveur n'est pas cru sur parole ------------------------------------------------------------------
 # Un serveur de workflows malhonnête est joué en réécrivant ses réponses à l'entrée du navigateur.
 

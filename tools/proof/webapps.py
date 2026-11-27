@@ -1,4 +1,4 @@
-"""Construit et sert les deux applications web pour les tests dans le navigateur.
+"""Construit et sert les deux applications web, pour les tests dans le navigateur et le lancement local.
 
 Chaque application est servie telle qu'elle sera livrée (les fichiers de ``ng build``), sur sa
 propre origine, avec un ``config.json`` qui donne les adresses des serveurs du test.
@@ -52,18 +52,27 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+def make_server(name: str, *, api_url: str, gateway_url: str, port: int = 0, directory: Path | None = None) -> http.server.ThreadingHTTPServer:
+    """Le serveur de fichiers d'une application construite, à l'écoute de 127.0.0.1 ; ``port`` nul : un port libre.
+
+    ``directory`` : les fichiers à servir, s'ils ne sont pas ceux de ``frontend/dist``.
+    """
+    directory = directory or FRONTEND / "dist" / name / "browser"
+    if not (directory / "index.html").is_file():
+        raise RuntimeError(f"l'application {name} n'est pas construite : (cd frontend && ng build {name})")
+    handler = type("Handler", (_Handler,), {"config": json.dumps({"apiUrl": api_url, "gatewayUrl": gateway_url}).encode()})
+    return http.server.ThreadingHTTPServer(("127.0.0.1", port), functools.partial(handler, directory=str(directory)))
+
+
 class WebApp:
-    """Une application servie sur sa propre origine."""
+    """Une application servie sur sa propre origine, le temps d'un test."""
 
     def __init__(self, name: str, *, api_url: str, gateway_url: str):
         build_apps()
-        directory = FRONTEND / "dist" / name / "browser"
-        handler = type("Handler", (_Handler,), {"config": json.dumps({"apiUrl": api_url, "gatewayUrl": gateway_url}).encode()})
-        self._server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(handler, directory=str(directory)))
+        self._server = make_server(name, api_url=api_url, gateway_url=gateway_url)
         self.url = f"http://127.0.0.1:{self._server.server_address[1]}"
         threading.Thread(target=self._server.serve_forever, daemon=True).start()
 
     def stop(self) -> None:
         self._server.shutdown()
         self._server.server_close()
-

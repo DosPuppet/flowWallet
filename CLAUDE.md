@@ -19,7 +19,7 @@ Pile : Java / Spring Boot, Angular, Python pour l'outillage et les tests.
    - `PROTOCOL.md` : objets signés, vérification, chaînage, codes de refus ;
    - `ARCHITECTURE.md` : composants et leur contenu ; `FLUX.md` : workflows, flux, échanges ; `CODE.md` : organisation du code et conventions ;
    - `API.md` : interfaces HTTP des serveurs ;
-   - `DECISIONS.md` : versions figées, vérifications, choix, écarts ; `SECURITY.md` ; `EXPLOITATION.md` : construire, tester, lancer.
+   - `DECISIONS.md` : versions figées, vérifications, choix, écarts ; `SECURITY.md` ; `EXPLOITATION.md` : installer, construire, tester, lancer ; `DEMONSTRATION.md` : le scénario pas à pas.
 3. `documents/HISTORIQUE.md` : d'où vient le projet, décisions en vigueur, pistes abandonnées, statut de chaque document.
 4. `documents/` : orientation du commanditaire (PDF), plans et synthèses antérieurs, transcription de la session d'origine dans `documents/historique/`.
 
@@ -37,11 +37,14 @@ Au 26/11/2026 :
 - Lots 3 et 4 commités sur `main`, un commit chacun (envoi sur `origin` à faire par l'utilisateur).
 - **Lot 5 terminé** : wallet (`frontend/projects/wallet/src/app/pages`), et dans `shared` : `api` (`ApiClient`, `GatewayReader`, `ConfigService`), `session` (`IdentityService`), `ui` (`SignPanel`, `KeySetup`), `crypto/key-vault`, `protocol/verify`. Preuve : `tools/tests/test_wallet.py` (Chromium, jeu de démonstration `tools/proof/demo.py`).
 - **Lot 6 terminé** : concepteur (`frontend/projects/designer/src/app/pages` : `bootstrap`, `home`, `draft`, `versions`, `journal`). Preuve : `tools/tests/test_designer.py` (sept personnes, pile vide au départ).
-- Lots 5 et 6 commités sur `main`, un commit chacun (envoi sur `origin` à faire par l'utilisateur). Le commit du lot 5 porte la bibliothèque partagée, le wallet et l'outillage ; celui du lot 6 le concepteur et la documentation des deux lots. Le lot 7 (livraison locale) démarre sur demande explicite.
+- Lots 5 et 6 commités sur `main`, un commit chacun (envoi sur `origin` à faire par l'utilisateur). Le commit du lot 5 porte la bibliothèque partagée, le wallet et l'outillage ; celui du lot 6 le concepteur et la documentation des deux lots. 
+- **Lot 7 terminé**, commité sur `main` (envoi sur `origin` à faire par l'utilisateur) : installation par `tools/install.sh`, lancement en une commande (`tools/run_local.py`, paquet `tools/localrun`), `docs/DEMONSTRATION.md`, procédure rejouée sur un poste vierge joué par un conteneur (`tools/fresh-install`). Preuve : `tools/tests/test_run_local.py`. L'essai sur poste vierge (`bash tools/fresh-install/run.sh`) n'a pas encore abouti : à refaire. Reste, dans un second temps, à la demande de l'utilisateur : l'essai sur Sepolia.
 
 Depuis cette session, l'accès SSH à GitHub ne fonctionne pas : l'utilisateur envoie lui-même.
 
 Vérification complète : `(cd backend && ./mvnw verify)`, `(cd frontend && ng test --watch=false && ng build wallet && ng build designer)`, `pytest tools`.
+
+Voir le prototype tourner : `python tools/run_local.py start --demo`, puis `status`, `stop` ; données sous `var/` (hors git).
 
 ## Environnement
 
@@ -64,6 +67,7 @@ Vérification complète : `(cd backend && ./mvnw verify)`, `(cd frontend && ng t
 - L'enveloppe, le JSON strict et le fichier de clé ont trois implémentations (Java, TypeScript, Python) qui doivent passer les mêmes vecteurs. La forme des objets et les règles ne sont codées qu'en Java ; leurs vecteurs sont construits par l'outillage Python, qui ne doit contenir aucune règle.
 - Les producteurs de vecteurs sont déterministes : après tout changement, `python tools/gen_vectors.py`, puis les trois suites.
 - Arrêter un processus lancé pour un essai par son numéro, jamais par un motif de nom (`pkill -f`).
+- Ne pas toucher à la version locale de l'utilisateur (`var/`, ports 4200 à 4208, 8081 à 8083, 8545) : pour un essai du lancement local, `python tools/run_local.py --var <dossier du scratchpad> start --port-offset <N>`, puis `stop`.
 - Les schémas Mermaid se vérifient par un rendu avant d'être tenus pour bons : un point-virgule dans un message de séquence suffit à les casser.
 - Les écrans ne croient pas le serveur de workflows : rien de ce qui est affiché avant une signature ne vient de lui sans avoir été relu dans le navigateur (signature, empreinte), et la configuration se lit auprès de la passerelle. Tout acte signé passe par `fw-sign-panel`. Un nouvel écran qui fait signer apporte son test « serveur malhonnête » (`page.route`).
 - Les tests dans le navigateur n'ont aucun crochet dans les applications ; ils lisent des `name` et des `data-testid`. Après un changement d'écran : `npx prettier --write` sur `frontend/projects`, puis `pytest tools -k "test_wallet or test_designer"`.

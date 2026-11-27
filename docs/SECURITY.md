@@ -1,6 +1,6 @@
 # Sécurité — modèle de menace
 
-Écrite au lot 0, mise à jour aux lots 1 à 6 (26/11/2026). Elle est complétée à chaque lot : un contrôle n'y est déclaré « en place » que lorsqu'un test le prouve.
+Écrite au lot 0, mise à jour aux lots 1 à 7 (26/11/2026). Elle est complétée à chaque lot : un contrôle n'y est déclaré « en place » que lorsqu'un test le prouve.
 
 ## 1. Ce que l'on protège
 
@@ -162,4 +162,11 @@ S'y ajoutent, aux lots 5 et 6 :
 25. **Aucune politique de sécurité du contenu (CSP) n'est posée** sur les deux applications, et le jeton de session est lisible par un script de la page (`sessionStorage`). Un script injecté pourrait lire la session, pas la clé ; il pourrait aussi modifier ce que l'écran affiche, ce qui ramène à la limite 1.
 26. **Pendant l'initialisation**, la version initiale signée et le code d'initialisation restent dans l'onglet de l'administrateur (`sessionStorage`) jusqu'à l'accord de la passerelle.
 27. **Une seule clé par personne à l'écran.** Le protocole en admet plusieurs ; les écrans n'en créent et n'en inscrivent qu'une, et ne savent pas remplacer la clé d'une personne déjà inscrite autrement qu'en la retirant puis en la réinscrivant.
+
+S'y ajoutent, au lot 7, pour la version locale lancée en une commande :
+
+28. **Les secrets des services sont en clair sur le disque du poste** (`var/run/secrets.json`, lisible de son seul propriétaire), et dans l'environnement des processus. Chaque service ne reçoit que les siens, mais qui a le compte de l'utilisateur du poste les a tous : c'est un rangement de démonstration.
+29. **La chaîne locale ne protège rien.** Le nœud local n'exige aucune authentification : tout programme du poste peut y changer un solde ou miner un bloc, et ses comptes de départ ont des clés connues de tous. Elle sert à constater qu'une transaction signée est acceptée, pas à garder des fonds.
+30. **Avec le jeu de démonstration, l'ancre ne passe par aucun canal séparé** : c'est l'outillage qui signe la version initiale, avec des clés publiques, et qui donne son empreinte à la passerelle. La séparation entre l'administrateur qui signe et l'exploitant qui inscrit l'ancre ne se joue que dans la mise en service à l'écran (`run_local.py anchor`).
+31. **Plusieurs postes sur un même poste.** Les serveurs admettent une origine par poste lancé ; toutes sont sur `localhost`, donc à la portée de tout programme du poste. Le cloisonnement entre personnes tient ici à la séparation des origines par le navigateur, pas à des machines distinctes.
 

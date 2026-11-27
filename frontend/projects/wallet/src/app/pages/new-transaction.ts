@@ -59,6 +59,7 @@ import {
         <label>
           Validité
           <select name="lifetime" [(ngModel)]="lifetime">
+            <option [ngValue]="60">1 minute</option>
             <option [ngValue]="3600">1 heure</option>
             <option [ngValue]="14400">4 heures</option>
             <option [ngValue]="86400">24 heures</option>
