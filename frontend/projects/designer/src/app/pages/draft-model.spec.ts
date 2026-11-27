@@ -1,6 +1,14 @@
 /** Document de travail d'un brouillon. */
 import { ConfigContent, Workflow, kidOf, shorten } from 'shared';
-import { describeChanges, describeWorkflow, workingCopy } from './draft-model';
+import {
+  changedWorkflows,
+  describeChanges,
+  describeWorkflow,
+  insertStep,
+  moveStepToSlot,
+  signaturesNeeded,
+  workingCopy,
+} from './draft-model';
 
 const workflow: Workflow = {
   id: 'wf-main',
@@ -18,6 +26,45 @@ const workflow: Workflow = {
 describe('Document de travail', () => {
   it('écrit un workflow sur une ligne, de l’initiateur à l’envoi', () => {
     expect(describeWorkflow(workflow)).toBe('grp-a×1 → grp-b×1 → grp-c×2 → grp-send');
+  });
+
+  it('compte les signatures d’une transaction : intention, validations, envoi', () => {
+    expect(signaturesNeeded(workflow)).toBe(5);
+    expect(signaturesNeeded({ ...workflow, steps: [] })).toBe(2);
+  });
+
+  it('insère une étape à un emplacement, avec une validation', () => {
+    const edited = structuredClone(workflow);
+    insertStep(edited, 0, 'grp-x');
+    insertStep(edited, 3, 'grp-y');
+    insertStep(edited, 99, 'grp-z');
+    expect(describeWorkflow(edited)).toBe(
+      'grp-a×1 → grp-x×1 → grp-b×1 → grp-c×2 → grp-y×1 → grp-z×1 → grp-send',
+    );
+  });
+
+  it('déplace une étape vers un emplacement, avant ou après elle', () => {
+    const three = (): typeof workflow => ({
+      ...workflow,
+      steps: [
+        { group: 'x', quorum: 1 },
+        { group: 'y', quorum: 1 },
+        { group: 'z', quorum: 1 },
+      ],
+    });
+    const order = (slot: number, from: number): string => {
+      const edited = three();
+      moveStepToSlot(edited, from, slot);
+      return edited.steps.map((step) => step.group).join('');
+    };
+    expect(order(0, 2)).toBe('zxy');
+    expect(order(3, 0)).toBe('yzx');
+    expect(order(2, 0)).toBe('yxz');
+    // Juste avant ou juste après elle-même : rien ne bouge ; hors bornes non plus.
+    expect(order(1, 1)).toBe('xyz');
+    expect(order(2, 1)).toBe('xyz');
+    expect(order(4, 1)).toBe('xyz');
+    expect(order(0, 5)).toBe('xyz');
   });
 
   it('reprend une version sans ce qui est fixé au moment de figer, et sans la partager', () => {
@@ -135,5 +182,20 @@ describe('Ce qu’une version change', () => {
       'Workflow wf-main, compte acc-main : grp-a×1 → grp-b×1 → grp-c×2 → grp-send devient grp-a×1 → grp-b×1 → grp-send',
       "Durée de validité maximale d'une intention : 86400 s → 3600 s",
     ]);
+  });
+
+  it('donne, pour les schémas, chaque workflow ajouté, modifié ou retiré, avant et après', () => {
+    const shorter = { ...workflow, steps: [{ group: 'grp-b', quorum: 1 }] };
+    const added = { ...workflow, id: 'wf-new', account: 'acc-2' };
+    const kept = { ...workflow, id: 'wf-kept', account: 'acc-3' };
+    const before = { ...base, workflows: [workflow, kept, { ...workflow, id: 'wf-old' }] };
+    const after = { ...base, workflows: [added, shorter, kept] };
+
+    expect(changedWorkflows(before, after)).toEqual([
+      { id: 'wf-new', before: null, after: added },
+      { id: 'wf-main', before: workflow, after: shorter },
+      { id: 'wf-old', before: { ...workflow, id: 'wf-old' }, after: null },
+    ]);
+    expect(changedWorkflows(base, base)).toEqual([]);
   });
 });

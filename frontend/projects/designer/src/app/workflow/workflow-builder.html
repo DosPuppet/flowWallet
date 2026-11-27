@@ -1,0 +1,265 @@
+@let wf = workflow();
+@if (editable()) {
+  <div class="palette" [attr.data-testid]="'palette-' + wf.id">
+    <span class="palette-title">Briques</span>
+    @for (group of groups(); track group.id) {
+      <span
+        class="brick-chip"
+        draggable="true"
+        [attr.data-testid]="'palette-' + wf.id + '-' + group.id"
+        [title]="'Glisser dans le schéma : une étape de validation par « ' + group.name + ' »'"
+        (dragstart)="startDrag($event, { group: group.id })"
+        (dragend)="endDrag()"
+      >
+        <span class="grip" aria-hidden="true">⠿</span>
+        {{ group.name }}
+        <span class="count" [title]="group.members.length + ' membre(s)'">{{
+          group.members.length
+        }}</span>
+        <button
+          type="button"
+          class="chip-add"
+          [attr.aria-label]="'Ajouter « ' + group.name + ' » en dernière étape'"
+          (click)="append(group.id)"
+        >
+          +
+        </button>
+      </span>
+    } @empty {
+      <span class="muted">Créez d'abord des groupes : ce sont les briques du workflow.</span>
+    }
+  </div>
+}
+
+<ol class="flow" [class.editing]="editable()" [attr.data-testid]="'flow-' + wf.id">
+  <!-- Création : une personne du groupe initiateur signe l'intention. -->
+  <li
+    class="brick start"
+    [class.changed]="differs('initiator')"
+    [class.over]="over() === 'brick-initiator'"
+    (dragover)="overBrick($event, 'initiator')"
+    (dragleave)="leave('brick-initiator')"
+    (drop)="dropOnBrick($event, 'initiator')"
+    data-testid="brick-initiator"
+  >
+    <div class="brick-kind">Création</div>
+    @if (editable()) {
+      <select
+        [attr.name]="'initiator-' + wf.id"
+        [(ngModel)]="wf.initiatorGroup"
+        (ngModelChange)="edited()"
+        aria-label="Groupe initiateur"
+      >
+        @for (group of groups(); track group.id) {
+          <option [value]="group.id">{{ group.name }}</option>
+        }
+      </select>
+    } @else {
+      <div class="brick-group">{{ groupName(wf.initiatorGroup) }}</div>
+    }
+    <div class="brick-rule">1 signature : l'intention</div>
+    <ng-container *ngTemplateOutlet="people; context: { $implicit: wf.initiatorGroup }" />
+    @if (editable() && hint(wf.initiatorGroup); as text) {
+      <div class="brick-hint">{{ text }}</div>
+    }
+  </li>
+
+  @for (step of wf.steps; track $index; let i = $index) {
+    <ng-container *ngTemplateOutlet="link; context: { $implicit: i }" />
+    <li
+      class="brick step"
+      [class.changed]="differs(i)"
+      [class.over]="over() === 'brick-' + i"
+      [class.lifted]="lifted(i)"
+      (dragover)="overBrick($event, i)"
+      (dragleave)="leave('brick-' + i)"
+      (drop)="dropOnBrick($event, i)"
+      [attr.data-testid]="'brick-step-' + i"
+    >
+      <div class="brick-kind">
+        @if (editable()) {
+          <span
+            class="grip"
+            draggable="true"
+            title="Glisser pour déplacer l'étape"
+            [attr.data-testid]="'grip-' + i"
+            (dragstart)="startDrag($event, { step: i })"
+            (dragend)="endDrag()"
+            >⠿</span
+          >
+        }
+        Étape {{ i + 1 }} · validation
+      </div>
+      @if (editable()) {
+        <select
+          [attr.name]="'step-group-' + wf.id + '-' + i"
+          [(ngModel)]="step.group"
+          (ngModelChange)="edited()"
+          [attr.aria-label]="'Groupe, étape ' + (i + 1)"
+        >
+          @for (group of groups(); track group.id) {
+            <option [value]="group.id">{{ group.name }}</option>
+          }
+        </select>
+        <label class="quorum"
+          ><input
+            type="number"
+            min="1"
+            [attr.name]="'step-quorum-' + wf.id + '-' + i"
+            [(ngModel)]="step.quorum"
+            (ngModelChange)="edited()"
+          />
+          sur {{ members(step.group).length }}</label
+        >
+      } @else {
+        <div class="brick-group">{{ groupName(step.group) }}</div>
+        <div class="brick-rule">
+          {{ step.quorum }} validation{{ step.quorum > 1 ? 's' : '' }} sur
+          {{ members(step.group).length }}
+        </div>
+      }
+      <ng-container *ngTemplateOutlet="people; context: { $implicit: step.group }" />
+      @if (editable()) {
+        @if (hint(step.group, step.quorum); as text) {
+          <div class="brick-hint">{{ text }}</div>
+        }
+        <div class="brick-tools">
+          <button
+            type="button"
+            class="secondary"
+            title="Placer l'étape plus tôt"
+            [disabled]="i === 0"
+            (click)="shift(i, -1)"
+          >
+            ←
+          </button>
+          <button
+            type="button"
+            class="secondary"
+            title="Placer l'étape plus tard"
+            [disabled]="i === wf.steps.length - 1"
+            (click)="shift(i, 1)"
+          >
+            →
+          </button>
+          <button
+            type="button"
+            class="secondary"
+            aria-label="Retirer l'étape"
+            title="Retirer l'étape"
+            (click)="remove(i)"
+          >
+            ✕
+          </button>
+        </div>
+      }
+    </li>
+  }
+  <ng-container *ngTemplateOutlet="link; context: { $implicit: wf.steps.length }" />
+
+  <!-- Envoi : une personne du groupe d'envoi signe l'ordre d'envoi. -->
+  <li
+    class="brick end"
+    [class.changed]="differs('sender')"
+    [class.over]="over() === 'brick-sender'"
+    (dragover)="overBrick($event, 'sender')"
+    (dragleave)="leave('brick-sender')"
+    (drop)="dropOnBrick($event, 'sender')"
+    data-testid="brick-sender"
+  >
+    <div class="brick-kind">Envoi</div>
+    @if (editable()) {
+      <select
+        [attr.name]="'sender-' + wf.id"
+        [(ngModel)]="wf.senderGroup"
+        (ngModelChange)="edited()"
+        aria-label="Groupe d'envoi"
+      >
+        @for (group of groups(); track group.id) {
+          <option [value]="group.id">{{ group.name }}</option>
+        }
+      </select>
+    } @else {
+      <div class="brick-group">{{ groupName(wf.senderGroup) }}</div>
+    }
+    <div class="brick-rule">1 signature : l'ordre d'envoi</div>
+    <ng-container *ngTemplateOutlet="people; context: { $implicit: wf.senderGroup }" />
+    @if (editable() && hint(wf.senderGroup); as text) {
+      <div class="brick-hint">{{ text }}</div>
+    }
+  </li>
+
+  <li class="link" aria-hidden="true"><span class="arrow">→</span></li>
+
+  <!-- Hors du workflow : la passerelle vérifie tout, puis fait signer le HSM. -->
+  <li class="brick chain" [class.changed]="differs('account')" data-testid="brick-chain">
+    <div class="brick-kind">Passerelle de signature</div>
+    @if (editable()) {
+      <select
+        [attr.name]="'account-' + wf.id"
+        [(ngModel)]="wf.account"
+        (ngModelChange)="edited()"
+        aria-label="Compte"
+      >
+        @for (account of accounts(); track account.id) {
+          <option [value]="account.id">{{ account.name }}</option>
+        }
+      </select>
+    } @else {
+      <div class="brick-group">{{ account()?.name ?? wf.account }}</div>
+    }
+    @if (account(); as acc) {
+      <div class="brick-rule">{{ networkName(acc.network) }}</div>
+      <div class="mono brick-address" [title]="acc.address">{{ short(acc.address, 8, 6) }}</div>
+    }
+    <div class="brick-rule">vérifie, puis fait signer le HSM</div>
+  </li>
+</ol>
+
+<p class="flow-summary">
+  <span data-testid="workflow-line">{{ describe(wf) }}</span>
+  <span class="muted" data-testid="workflow-signatures">
+    — {{ signatures(wf) }} signatures, de {{ signatures(wf) }} personnes différentes</span
+  >
+</p>
+@if (editable()) {
+  <p class="muted flow-help">
+    Glissez un groupe de la palette sur un « + » pour insérer une étape, ou sur une brique pour en
+    changer le groupe ; une étape se déplace par sa poignée ⠿. Les indications en orange aident la
+    saisie : c'est la passerelle qui vérifie la version entière quand elle est figée.
+  </p>
+}
+
+<!-- Emplacement entre deux briques : une flèche ; en édition, un « + » qui reçoit les briques. -->
+<ng-template #link let-at>
+  <li
+    class="link"
+    [class.over]="over() === 'slot-' + at"
+    (dragover)="overSlot($event, at)"
+    (dragleave)="leave('slot-' + at)"
+    (drop)="dropOnSlot($event, at)"
+    [attr.data-testid]="editable() ? 'slot-' + at : null"
+  >
+    <span class="arrow" aria-hidden="true">→</span>
+    @if (editable()) {
+      <button
+        type="button"
+        class="slot-add"
+        [attr.aria-label]="slotLabel(at)"
+        [title]="at === wf.steps.length ? 'Ajouter une étape' : 'Insérer une étape ici'"
+        (click)="insert(at)"
+      >
+        +
+      </button>
+    }
+  </li>
+</ng-template>
+
+<!-- Membres d'un groupe, en pastilles. -->
+<ng-template #people let-groupId>
+  <div class="people">
+    @for (member of members(groupId); track member) {
+      <span class="person">{{ member }}</span>
+    }
+  </div>
+</ng-template>

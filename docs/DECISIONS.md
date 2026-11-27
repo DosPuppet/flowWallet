@@ -508,3 +508,37 @@ Ce que la preuve ne couvre pas : un vrai poste WSL neuf (le poste vierge est un 
 - L'accès depuis un navigateur Windows à la version lancée sous WSL repose sur le partage de `localhost` entre Windows et WSL (réseau « miroir » sur ce poste) : il n'a pas été éprouvé, les tests pilotant un Chromium lancé sous WSL.
 - Déploiement (Docker Compose, TLS, cloisonnement réseau) : hors du prototype local.
 
+## Après le lot 7 — concepteur en schéma — 27/11/2026
+
+À la demande de l'utilisateur : un concepteur plus visuel, avec un schéma du workflow et une construction par ajout de briques. Seuls les écrans du concepteur changent : ni le protocole, ni les objets signés, ni les règles, ni les interfaces des serveurs. Aucune dépendance n'a été ajoutée.
+
+### 1. Choix faits
+
+**1.1 — Un workflow est une chaîne de briques** : Création (groupe initiateur, une signature : l'intention) → une brique par étape de validation (groupe, quorum, membres) → Envoi (groupe d'envoi, une signature : l'ordre d'envoi) → Passerelle de signature (compte, réseau, adresse). La dernière brique n'est pas une étape du workflow : elle rappelle où il aboutit. Sous le schéma, la ligne du plan (`grp-a×1 → … → grp-send`) et le nombre de signatures qu'une transaction demande, toutes de personnes différentes.
+
+**1.2 — Les briques sont les groupes.** Une palette montre chaque groupe avec son nombre de membres. Le déposer sur un emplacement « + » insère une étape à cet endroit ; sur une brique, il en remplace le groupe. Une étape se déplace par sa poignée. Le glisser-déposer est celui du navigateur (HTML5), sans bibliothèque. Tout ce qui se glisse se fait aussi sans glisser : « + » de la palette (ajout en dernière étape), « + » des emplacements, listes, flèches, « ✕ ».
+
+**1.3 — Le schéma n'est qu'une présentation.** Il modifie le même document de travail que l'éditeur en tableau qu'il remplace, et la version se fige, se relit et se signe comme avant, par `fw-sign-panel`. Le test « serveur malhonnête » du lot 6 couvre toujours ce qui est signé.
+
+**1.4 — Indications de saisie, pas de règles.** La décision 1.4 du lot 6 disait que l'éditeur ne juge pas. Le schéma signale désormais, en orange, un groupe absent, vide, ou plus petit que le quorum de l'étape. Ce sont des aides : rien n'est bloqué, et la règle entière reste celle de `custody-rules` (`CFG_WORKFLOW_UNSATISFIABLE`, qui tient compte des groupes qui se recouvrent), appliquée quand la version est figée. La règle n'est pas recodée en TypeScript.
+
+**1.5 — À l'approbation, avant et après.** Pour chaque workflow ajouté, modifié ou retiré, l'écran dessine le schéma de la version précédente (lue auprès de la passerelle) et celui de la version figée (vérifiée dans le navigateur) ; les briques qui diffèrent sont surlignées. La liste « Ce qui change » reste, inchangée : c'est elle que reprend le panneau de signature.
+
+**1.6 — Groupes en cartes**, les membres en pastilles à cocher. Les cases restent des cases : mêmes noms de champ, même comportement.
+
+**1.7 — La page du concepteur est plus large** (76 rem au lieu de 60) ; un schéma trop long défile horizontalement au lieu de passer à la ligne.
+
+### 2. Vérification
+
+| Quoi | Tenu par |
+|---|---|
+| Insérer, déplacer, retirer, compter | `draft-model.spec.ts` (`insertStep`, `moveStepToSlot`, `signaturesNeeded`, `changedWorkflows`) |
+| Le schéma en lecture et en édition, boutons, glisser-déposer, indications, mise en évidence | `workflow-builder.spec.ts` |
+| À l'écran, dans Chromium | `tools/tests/test_designer.py` : le workflow de la démonstration est composé au bouton et en glissant des groupes de la palette, une étape est déplacée par sa poignée, puis le tout est figé, approuvé et joué dans le wallet ; la deuxième version montre ses deux schémas, seule la brique de l'étape 2 surlignée |
+| Rendu | Captures d'écran prises sur une version locale lancée à part (`--var` dans un dossier temporaire, ports décalés) |
+
+### 3. Questions ouvertes
+
+- Le schéma n'existe que dans le concepteur. Le wallet pourrait montrer, sur la page d'une transaction, le même schéma avec l'avancement de chaque étape.
+- Montrer le schéma « avant / après » aussi pendant la rédaction, avant de figer (question déjà ouverte au lot 6 pour la liste des différences).
+

@@ -125,25 +125,39 @@
   <!-- ======================= Groupes ======================= -->
   <section class="panel">
     <h3>Groupes</h3>
-    @for (group of w.groups; track group.id) {
-      <fieldset [attr.data-testid]="'group-' + group.id">
-        <legend>{{ group.name }} ({{ group.id }})</legend>
-        @for (user of w.users; track user.id) {
-          <label class="inline">
-            <input
-              type="checkbox"
-              [attr.name]="'member-' + group.id + '-' + user.id"
-              [checked]="group.members.includes(user.id)"
-              (change)="toggleMember(group, user.id, $event)"
-            />
-            {{ user.id }}
-          </label>
-        }
-        <button type="button" class="secondary" (click)="removeGroup(group.id)">
-          Retirer le groupe
-        </button>
-      </fieldset>
-    }
+    <p class="muted">
+      Cochez les membres de chaque groupe ; les groupes sont les briques des workflows.
+    </p>
+    <div class="group-cards">
+      @for (group of w.groups; track group.id) {
+        <fieldset class="group-card" [attr.data-testid]="'group-' + group.id">
+          <legend>
+            {{ group.name }} <span class="muted">({{ group.id }})</span>
+          </legend>
+          <span class="count"
+            >{{ group.members.length }} membre{{ group.members.length > 1 ? 's' : '' }}</span
+          >
+          <div class="chips">
+            @for (user of w.users; track user.id) {
+              <label class="chip">
+                <input
+                  type="checkbox"
+                  [attr.name]="'member-' + group.id + '-' + user.id"
+                  [checked]="group.members.includes(user.id)"
+                  (change)="toggleMember(group, user.id, $event)"
+                />
+                {{ user.id }}
+              </label>
+            } @empty {
+              <span class="muted">Aucun utilisateur inscrit.</span>
+            }
+          </div>
+          <button type="button" class="secondary" (click)="removeGroup(group.id)">
+            Retirer le groupe
+          </button>
+        </fieldset>
+      }
+    </div>
     <label
       >Identifiant du groupe
       <input name="groupId" [(ngModel)]="groupId" pattern="[a-z0-9][a-z0-9._-]*"
@@ -278,90 +292,21 @@
     </button>
   </section>
 
-  <!-- ======================= Workflows : éditeur d'étapes ======================= -->
+  <!-- ======================= Workflows : schéma en briques ======================= -->
   <section class="panel">
     <h3>Workflows</h3>
     @for (workflow of w.workflows; track workflow.id) {
-      <fieldset [attr.data-testid]="'workflow-' + workflow.id">
-        <legend>{{ workflow.name }} ({{ workflow.id }}) — compte {{ workflow.account }}</legend>
-        <p data-testid="workflow-line">{{ describe(workflow) }}</p>
-        <label>
-          Groupe initiateur
-          <select [attr.name]="'initiator-' + workflow.id" [(ngModel)]="workflow.initiatorGroup">
-            @for (group of w.groups; track group.id) {
-              <option [value]="group.id">{{ group.name }}</option>
-            }
-          </select>
-        </label>
-        <table>
-          <thead>
-            <tr>
-              <th>Étape</th>
-              <th>Groupe</th>
-              <th>Validations exigées</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (step of workflow.steps; track $index) {
-              <tr>
-                <td>{{ $index + 1 }}</td>
-                <td>
-                  <select
-                    [attr.name]="'step-group-' + workflow.id + '-' + $index"
-                    [(ngModel)]="step.group"
-                  >
-                    @for (group of w.groups; track group.id) {
-                      <option [value]="group.id">{{ group.name }}</option>
-                    }
-                  </select>
-                </td>
-                <td>
-                  <input
-                    type="number"
-                    min="1"
-                    [attr.name]="'step-quorum-' + workflow.id + '-' + $index"
-                    [(ngModel)]="step.quorum"
-                  />
-                </td>
-                <td>
-                  <button
-                    type="button"
-                    class="secondary"
-                    title="Monter l'étape"
-                    (click)="moveStep(workflow, $index, -1)"
-                  >
-                    ↑
-                  </button>
-                  <button
-                    type="button"
-                    class="secondary"
-                    title="Descendre l'étape"
-                    (click)="moveStep(workflow, $index, 1)"
-                  >
-                    ↓
-                  </button>
-                  <button type="button" class="secondary" (click)="removeStep(workflow, $index)">
-                    Retirer l'étape
-                  </button>
-                </td>
-              </tr>
-            } @empty {
-              <tr>
-                <td colspan="4">Aucune étape : ajoutez-en au moins une.</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-        <button type="button" (click)="addStep(workflow)">Ajouter une étape</button>
-        <label>
-          Groupe d'envoi
-          <select [attr.name]="'sender-' + workflow.id" [(ngModel)]="workflow.senderGroup">
-            @for (group of w.groups; track group.id) {
-              <option [value]="group.id">{{ group.name }}</option>
-            }
-          </select>
-        </label>
+      <fieldset class="workflow" [attr.data-testid]="'workflow-' + workflow.id">
+        <legend>{{ workflow.name }} ({{ workflow.id }})</legend>
+        <designer-workflow-builder
+          [workflow]="workflow"
+          [groups]="w.groups"
+          [accounts]="w.accounts"
+          [networks]="w.networks"
+          [editable]="true"
+          [revision]="revision()"
+          (changed)="touch()"
+        />
         <button type="button" class="secondary" (click)="removeWorkflow(workflow.id)">
           Retirer le workflow
         </button>
@@ -439,6 +384,40 @@
           <li>Rien.</li>
         }
       </ul>
+      @for (change of workflowChanges(); track change.id) {
+        <div class="workflow-change" [attr.data-testid]="'workflow-change-' + change.id">
+          <h5>Workflow {{ change.id }}</h5>
+          <div class="before-after">
+            <div>
+              <div class="muted">Version {{ signed.content.seq - 1 }}</div>
+              @if (change.before; as before) {
+                <designer-workflow-builder
+                  [workflow]="before"
+                  [groups]="previous()!.groups"
+                  [accounts]="previous()!.accounts"
+                  [networks]="previous()!.networks"
+                />
+              } @else {
+                <p class="muted">absent</p>
+              }
+            </div>
+            <div>
+              <div class="muted">Version {{ signed.content.seq }}</div>
+              @if (change.after; as after) {
+                <designer-workflow-builder
+                  [workflow]="after"
+                  [compareWith]="change.before"
+                  [groups]="signed.content.groups"
+                  [accounts]="signed.content.accounts"
+                  [networks]="signed.content.networks"
+                />
+              } @else {
+                <p class="muted">retiré</p>
+              }
+            </div>
+          </div>
+        </div>
+      }
       <h4>La version entière</h4>
       <dl>
         <dt>Administrateurs</dt>
@@ -463,15 +442,21 @@
             aucun
           }
         </dd>
-        <dt>Workflows</dt>
-        <dd>
-          @for (workflow of signed.content.workflows; track workflow.id) {
-            <div>{{ workflow.name }} : {{ describe(workflow) }}</div>
-          } @empty {
-            aucun
-          }
-        </dd>
       </dl>
+      <h5>Workflows</h5>
+      @for (workflow of signed.content.workflows; track workflow.id) {
+        <div class="workflow-view" [attr.data-testid]="'workflow-view-' + workflow.id">
+          <div class="muted">{{ workflow.name }} ({{ workflow.id }})</div>
+          <designer-workflow-builder
+            [workflow]="workflow"
+            [groups]="signed.content.groups"
+            [accounts]="signed.content.accounts"
+            [networks]="signed.content.networks"
+          />
+        </div>
+      } @empty {
+        <p class="muted">Aucun workflow.</p>
+      }
       <details>
         <summary>Contenu exact de la version signée</summary>
         <pre class="signed-text">{{ signed.text }}</pre>

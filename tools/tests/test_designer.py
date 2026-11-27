@@ -242,7 +242,8 @@ def test_workflow_is_composed_in_the_step_editor_then_approved_by_both_admins(wo
     w.account = page.get_by_test_id("account-acc-main").get_by_test_id("account-address").inner_text()
     assert re.fullmatch(r"0x[0-9a-f]{40}", w.account)
 
-    # Workflow : les étapes sont saisies dans le désordre, puis remises en ordre dans l'éditeur.
+    # Workflow : les étapes sont posées dans le désordre, au bouton et par glisser-déposer depuis la
+    # palette des groupes, puis remises en ordre dans le schéma.
     page.locator("input[name=workflowId]").fill("wf-main")
     page.locator("input[name=workflowName]").fill("Transfert du compte principal")
     page.locator("select[name=workflowAccount]").select_option("acc-main")
@@ -250,16 +251,23 @@ def test_workflow_is_composed_in_the_step_editor_then_approved_by_both_admins(wo
     page.locator("select[name=workflowSender]").select_option("grp-send")
     page.get_by_role("button", name="Ajouter le workflow").click()
     editor = page.get_by_test_id("workflow-wf-main")
-    for index, (group, quorum) in enumerate((("grp-c", 2), ("grp-a", 1), ("grp-b", 1))):
-        editor.get_by_role("button", name="Ajouter une étape").click()
-        editor.locator(f"select[name='step-group-wf-main-{index}']").select_option(group)
-        editor.locator(f"input[name='step-quorum-wf-main-{index}']").fill(str(quorum))
+    expect(editor.get_by_test_id("brick-chain")).to_contain_text("Compte principal")
+    editor.get_by_role("button", name="Ajouter une étape").click()
+    editor.locator("select[name='step-group-wf-main-0']").select_option("grp-c")
+    editor.locator("input[name='step-quorum-wf-main-0']").fill("2")
+    editor.get_by_test_id("palette-wf-main-grp-a").drag_to(editor.get_by_test_id("slot-1"))
+    editor.get_by_test_id("palette-wf-main-grp-b").drag_to(editor.get_by_test_id("slot-2"))
     expect(editor.get_by_test_id("workflow-line")).to_have_text("grp-a×1 → grp-c×2 → grp-a×1 → grp-b×1 → grp-send")
+    expect(editor.get_by_test_id("workflow-signatures")).to_contain_text("6 signatures")
     editor.get_by_role("button", name="Retirer l'étape").nth(1).click()
-    editor.get_by_title("Monter l'étape").nth(1).click()
+    # L'étape « grp-b » passe en tête par sa poignée ; un aller-retour aux boutons ne change rien.
+    editor.get_by_test_id("grip-1").drag_to(editor.get_by_test_id("slot-0"))
+    editor.get_by_title("Placer l'étape plus tard").first.click()
+    editor.get_by_title("Placer l'étape plus tôt").nth(1).click()
     expect(editor.get_by_test_id("workflow-line")).to_have_text(WORKFLOW_LINE)
     expect(editor.locator("select[name='step-group-wf-main-0']")).to_have_value("grp-b")
     expect(editor.locator("input[name='step-quorum-wf-main-1']")).to_have_value("2")
+    expect(editor.get_by_test_id("brick-step-1")).to_contain_text("david")
 
     # Le brouillon s'enregistre et se retrouve tel quel en rouvrant la page.
     page.get_by_role("button", name="Enregistrer le brouillon").click()
@@ -334,6 +342,11 @@ def test_a_new_version_changes_the_workflow_in_the_wallet(world):
     # albert ne relit pas toute la version : l'écran lui dit ce qui change, et rien d'autre ne change.
     publish_by_both(w, shown, [f"Workflow wf-main, compte acc-main : {WORKFLOW_LINE} devient grp-a×1 → grp-b×1 → grp-c×1 → grp-send"])
     expect(w.admins["albert"].page.get_by_test_id("changes").locator("li")).to_have_count(1)
+    # Le workflow modifié se montre aussi en schéma, avant et après.
+    change = w.admins["albert"].page.get_by_test_id("workflow-change-wf-main")
+    expect(change.get_by_test_id("brick-step-1")).to_have_text([re.compile("2 validations sur 2"), re.compile("1 validation sur 2")])
+    expect(change.get_by_test_id("brick-step-1").last).to_have_class(re.compile(r"\bchanged\b"))
+    expect(change.locator(".brick.changed")).to_have_count(1)
 
     # Dans le wallet, une seule validation suffit désormais à l'étape 2.
     before = w.anvil.balance(RECIPIENT)

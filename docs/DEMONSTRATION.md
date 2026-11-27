@@ -94,11 +94,13 @@ python tools/run_local.py balance 0x70997970c51812dc3a010c7d01b50e0d17dc79c8    
 
 | Qui | Où | Quoi |
 |---|---|---|
-| alice | Concepteur, « Accueil » | « Nouveau brouillon à partir de la version courante ». Dans « Workflows », à l'étape 2 (Groupe C), passer « Validations exigées » de 2 à 1. En bas de page : « Figer et signer », relire, « Signer et figer cette version » |
-| alice | Même page | La version figée s'affiche avec « ✓ signature de l'auteur vérifiée » et « Ce qui change par rapport à la version 1 » : une seule ligne, le workflow. « Approuver cette version », « Signer mon approbation ». Approbations : 1 sur 2 — rien n'est publié |
+| alice | Concepteur, « Accueil » | « Nouveau brouillon à partir de la version courante ». Dans « Workflows », le schéma montre la chaîne en briques : Création → Étape 1 → Étape 2 → Envoi → Passerelle. Dans la brique « Étape 2 · validation » (Groupe C), passer le quorum de 2 à 1 : la ligne sous le schéma passe à « 4 signatures ». En bas de page : « Figer et signer », relire, « Signer et figer cette version » |
+| alice | Même page | La version figée s'affiche avec « ✓ signature de l'auteur vérifiée » et « Ce qui change par rapport à la version 1 » : une seule ligne, le workflow, puis ses deux schémas, version 1 et version 2, où seule la brique de l'étape 2 est surlignée. « Approuver cette version », « Signer mon approbation ». Approbations : 1 sur 2 — rien n'est publié |
 | albert | Concepteur, « Accueil » | « À approuver » : ouvrir le brouillon. Relire ce qui change, « Approuver cette version », « Signer mon approbation ». L'état devient « Publié » |
 
 Dans tous les onglets, le pied de page passe à « version 2 » en quelques secondes. Refaire un transfert : après `chloe`, la seule validation de `david` suffit, et `emma` n'a plus de tâche.
+
+Pour composer un workflow à la main, sans rien publier : dans un brouillon, glisser un groupe de la palette « Briques » sur un « + » du schéma insère une étape à cet endroit ; le déposer sur une brique en change le groupe ; une étape se déplace par sa poignée ⠿, ou par ses flèches. Un quorum plus grand que le groupe s'affiche en orange. Un brouillon que l'on ne fige pas ne change rien.
 
 « Versions » (concepteur) montre la chaîne : l'ancre, puis les versions 0, 1 et 2 ; « Journal », ce que chacun a tenté.
 

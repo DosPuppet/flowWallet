@@ -29,6 +29,8 @@ Réseau local ou de test uniquement. Le HSM est simulé.
 
 - **Lot 7** (26/11/2026) : livraison locale — installation de l'outillage par un script, lancement de l'ensemble en une commande sur une chaîne locale, jeu de démonstration, scénario à suivre pas à pas.
 
+- **Après le lot 7** (27/11/2026) : concepteur plus visuel — les workflows se composent en schéma de briques (palette de groupes à glisser, étapes déplaçables) ; à l'approbation, chaque workflow modifié se voit avant et après, ce qui change surligné.
+
 ## Où lire quoi
 
 | Document | Contenu |

@@ -25,10 +25,18 @@ import {
   parseEnvelope,
   shorten,
 } from 'shared';
-import { Working, describeChanges, describeWorkflow } from './draft-model';
+import { Working, changedWorkflows, describeChanges, describeWorkflow } from './draft-model';
 import { DRAFT_STATUS } from './home';
+import { WorkflowBuilder } from '../workflow/workflow-builder';
 
 /** Ce que l'administrateur s'apprête à signer sur ce brouillon. */
+/** Un workflow que la version figée ajoute, retire ou modifie : son schéma avant et après. */
+interface WorkflowChange {
+  id: string;
+  before: Workflow | null;
+  after: Workflow | null;
+}
+
 interface Pending {
   kind: 'freeze' | 'approval';
   content: SignedContent;
@@ -46,7 +54,7 @@ interface Pending {
  */
 @Component({
   selector: 'designer-draft',
-  imports: [FormsModule, SignPanel],
+  imports: [FormsModule, SignPanel, WorkflowBuilder],
   templateUrl: './draft.html',
 })
 export class DraftPage implements OnDestroy {
@@ -61,16 +69,21 @@ export class DraftPage implements OnDestroy {
   protected readonly frozen = signal<CheckedObject<ConfigContent> | null>(null);
   /** Ce que la version figée change par rapport à celle qu'elle suit. */
   protected readonly changes = signal<string[]>([]);
+  /** La version que suit la version figée, lue auprès de la passerelle. */
+  protected readonly previous = signal<ConfigContent | null>(null);
+  /** Les workflows que la version figée change, pour les montrer en schéma, avant et après. */
+  protected readonly workflowChanges = signal<WorkflowChange[]>([]);
   protected readonly enrolments = signal<EnrolmentView[]>([]);
   protected readonly pending = signal<Pending | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly saved = signal(false);
+  /** Augmente à chaque modification du document de travail : les schémas se redessinent. */
+  protected readonly revision = signal(0);
   /** Identifiant de chaque clé inscrite, par clé publique : c'est lui que les personnes comparent. */
   protected readonly kids = signal<Record<string, string>>({});
 
   protected readonly status = DRAFT_STATUS;
   protected readonly short = shorten;
-  protected readonly describe = describeWorkflow;
 
   // Saisies des formulaires d'ajout.
   protected names: Record<string, string> = {};
@@ -153,6 +166,8 @@ export class DraftPage implements OnDestroy {
         );
         const byAdmin = previous.config.admins.some((admin) => admin.id === signed.content.signer);
         this.changes.set(await describeChanges(previous.config, signed.content));
+        this.previous.set(previous.config);
+        this.workflowChanges.set(changedWorkflows(previous.config, signed.content));
         this.frozen.set(
           signed.verified && !byAdmin
             ? { ...signed, verified: false, error: "l'auteur n'est pas administrateur" }
@@ -181,8 +196,9 @@ export class DraftPage implements OnDestroy {
   }
 
   /** Signale à l'affichage que le document de travail a changé. */
-  private touch(): void {
+  protected touch(): void {
     this.working.update((working) => (working ? { ...working } : working));
+    this.revision.update((revision) => revision + 1);
     this.saved.set(false);
   }
 
@@ -325,28 +341,6 @@ export class DraftPage implements OnDestroy {
   protected removeWorkflow(id: string): void {
     const working = this.working()!;
     working.workflows = working.workflows.filter((workflow) => workflow.id !== id);
-    this.touch();
-  }
-
-  protected addStep(workflow: Workflow): void {
-    workflow.steps.push({ group: this.working()!.groups[0]?.id ?? '', quorum: 1 });
-    this.touch();
-  }
-
-  protected removeStep(workflow: Workflow, index: number): void {
-    workflow.steps.splice(index, 1);
-    this.touch();
-  }
-
-  protected moveStep(workflow: Workflow, index: number, offset: number): void {
-    const target = index + offset;
-    if (target < 0 || target >= workflow.steps.length) {
-      return;
-    }
-    [workflow.steps[index], workflow.steps[target]] = [
-      workflow.steps[target],
-      workflow.steps[index],
-    ];
     this.touch();
   }
 

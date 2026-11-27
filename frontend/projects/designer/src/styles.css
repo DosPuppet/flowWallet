@@ -1,1 +1,310 @@
 /* Styles propres à cette application ; les styles communs sont dans projects/shared/src/styles/base.css. */
+
+/* Le concepteur montre des schémas : la page est plus large que celle du wallet. */
+main,
+footer.config {
+  max-width: 76rem;
+}
+
+/* ---------- Groupes : des cartes, les membres en pastilles à cocher ---------- */
+
+.group-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+fieldset.group-card {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+}
+
+fieldset.group-card legend {
+  font-weight: 600;
+  padding: 0 0.25rem;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.5rem 0;
+}
+
+label.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0.15rem 0.6rem 0.15rem 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+label.chip:has(input:checked) {
+  background: #e7f0fa;
+  border-color: var(--accent);
+}
+
+.count {
+  display: inline-block;
+  min-width: 1.2rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: #eef1f5;
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+/* ---------- Workflows : le schéma en briques ---------- */
+
+/* min-width : un fieldset ne rétrécit pas sous son contenu ; sans cela, le schéma ne défilerait pas. */
+fieldset.workflow {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  margin: 0 0 1rem;
+  padding: 0.5rem 1rem 0.75rem;
+}
+
+fieldset.workflow legend {
+  font-weight: 600;
+  padding: 0 0.25rem;
+}
+
+.palette {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem;
+  margin: 0.25rem 0 0.75rem;
+  background: #f6f7f9;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+}
+
+.palette-title {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-right: 0.25rem;
+}
+
+.brick-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.25rem 0.2rem 0.5rem;
+  background: #fff;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  cursor: grab;
+  user-select: none;
+}
+
+.grip {
+  color: var(--muted);
+  cursor: grab;
+  user-select: none;
+}
+
+button.chip-add,
+button.slot-add {
+  margin: 0;
+  padding: 0 0.45rem;
+  line-height: 1.4;
+  border-radius: 999px;
+}
+
+/* Le schéma reste sur une ligne, comme la chaîne qu'il montre ; il défile s'il est trop long. */
+ol.flow {
+  list-style: none;
+  display: flex;
+  align-items: stretch;
+  margin: 0;
+  padding: 0 0 0.4rem;
+  overflow-x: auto;
+}
+
+.brick {
+  box-sizing: border-box;
+  flex: 0 0 11.5rem;
+  padding: 0.5rem 0.6rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--accent);
+  border-radius: 6px;
+  font-size: 0.85rem;
+  transition:
+    box-shadow 0.1s,
+    opacity 0.1s;
+}
+
+.brick.start {
+  border-top-color: #6941c6;
+}
+
+.brick.step {
+  border-top-color: var(--accent);
+}
+
+.brick.end {
+  border-top-color: var(--ok);
+}
+
+.brick.chain {
+  border-top-color: var(--muted);
+  background: #f6f7f9;
+  border-style: dashed;
+  border-top-style: solid;
+}
+
+/* Relecture d'une version : ce qui change par rapport à la version d'avant. */
+.brick.changed {
+  background: #fff8e1;
+  box-shadow: 0 0 0 2px #e0b000;
+}
+
+.brick.over {
+  box-shadow: 0 0 0 3px #b6d4f2;
+}
+
+.brick.lifted {
+  opacity: 0.45;
+}
+
+.brick-kind {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  margin-bottom: 0.3rem;
+}
+
+.brick-group {
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.brick-rule {
+  color: var(--muted);
+  margin-top: 0.2rem;
+}
+
+.brick-address {
+  font-size: 0.75rem;
+}
+
+.brick select,
+.brick input:not([type='checkbox']) {
+  max-width: 100%;
+  padding: 0.25rem 0.4rem;
+  margin: 0;
+}
+
+.brick label.quorum {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.brick label.quorum input {
+  width: 3.5rem;
+  display: inline-block;
+}
+
+.brick-hint {
+  margin-top: 0.35rem;
+  color: var(--warn);
+  font-size: 0.8rem;
+}
+
+.brick-tools {
+  display: flex;
+  gap: 0.25rem;
+  margin-top: 0.35rem;
+}
+
+.brick-tools button {
+  margin: 0;
+  padding: 0.1rem 0.5rem;
+}
+
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+  margin-top: 0.35rem;
+}
+
+.person {
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: #eef1f5;
+  font-size: 0.75rem;
+}
+
+/* Entre deux briques : une flèche, et en édition un « + » qui reçoit ce que l'on dépose. */
+li.link {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  min-width: 2rem;
+  padding: 0 0.2rem;
+  border-radius: 6px;
+  color: var(--muted);
+}
+
+li.link .arrow {
+  font-size: 1.2rem;
+}
+
+ol.flow.editing li.link {
+  min-width: 2.5rem;
+}
+
+li.link.over {
+  background: #e7f0fa;
+  outline: 2px dashed var(--accent);
+}
+
+.flow-summary {
+  margin: 0.6rem 0 0;
+}
+
+.flow-help {
+  font-size: 0.8rem;
+  margin: 0.25rem 0 0.5rem;
+}
+
+/* Version figée : les workflows modifiés, avant et après. */
+.workflow-change,
+.workflow-view {
+  margin: 0.75rem 0;
+}
+
+.before-after {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.before-after > div {
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}

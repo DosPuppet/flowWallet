@@ -36,6 +36,32 @@ export function describeWorkflow(workflow: Workflow): string {
   return `${workflow.initiatorGroup}×1 → ${steps} → ${workflow.senderGroup}`;
 }
 
+/** Insère une étape de validation par `group` à l'emplacement `at` (0 : avant la première). */
+export function insertStep(workflow: Workflow, at: number, group: string): void {
+  workflow.steps.splice(Math.max(0, Math.min(at, workflow.steps.length)), 0, { group, quorum: 1 });
+}
+
+/**
+ * Déplace l'étape `from` vers un emplacement : les emplacements sont les intervalles entre les
+ * étapes, de 0 (avant la première) à `steps.length` (après la dernière). Déposer une étape juste
+ * avant ou juste après elle-même ne change rien.
+ */
+export function moveStepToSlot(workflow: Workflow, from: number, slot: number): void {
+  if (from < 0 || from >= workflow.steps.length || slot < 0 || slot > workflow.steps.length) {
+    return;
+  }
+  const [step] = workflow.steps.splice(from, 1);
+  workflow.steps.splice(slot > from ? slot - 1 : slot, 0, step);
+}
+
+/**
+ * Nombre de signatures qu'une transaction demande sous ce workflow : l'intention, chaque
+ * validation, l'ordre d'envoi. Le protocole les veut toutes de personnes différentes.
+ */
+export function signaturesNeeded(workflow: Workflow): number {
+  return 2 + workflow.steps.reduce((total, step) => total + Number(step.quorum), 0);
+}
+
 /** Ajouts, retraits et modifications entre deux listes d'éléments portant un identifiant. */
 function compare<T extends { id: string }>(
   before: T[],
@@ -165,4 +191,26 @@ export async function describeChanges(
     );
   }
   return lines;
+}
+
+/**
+ * Les workflows qu'une version ajoute, retire ou modifie par rapport à celle qu'elle suit, dans
+ * l'ordre de la nouvelle version, puis les retirés.
+ */
+export function changedWorkflows(
+  before: ConfigContent,
+  after: ConfigContent,
+): { id: string; before: Workflow | null; after: Workflow | null }[] {
+  const { added, removed, changed } = compare(before.workflows, after.workflows);
+  const modified = new Map(changed.map(([old, now]) => [now.id, old]));
+  return [
+    ...after.workflows
+      .filter((workflow) => added.includes(workflow) || modified.has(workflow.id))
+      .map((workflow) => ({
+        id: workflow.id,
+        before: modified.get(workflow.id) ?? null,
+        after: workflow,
+      })),
+    ...removed.map((workflow) => ({ id: workflow.id, before: workflow, after: null })),
+  ];
 }

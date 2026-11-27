@@ -40,6 +40,8 @@ Au 26/11/2026 :
 - Lots 5 et 6 commités sur `main`, un commit chacun (envoi sur `origin` à faire par l'utilisateur). Le commit du lot 5 porte la bibliothèque partagée, le wallet et l'outillage ; celui du lot 6 le concepteur et la documentation des deux lots. 
 - **Lot 7 terminé**, commité sur `main` (envoi sur `origin` à faire par l'utilisateur) : installation par `tools/install.sh`, lancement en une commande (`tools/run_local.py`, paquet `tools/localrun`), `docs/DEMONSTRATION.md`, procédure rejouée sur un poste vierge joué par un conteneur (`tools/fresh-install`). Preuve : `tools/tests/test_run_local.py`. L'essai sur poste vierge (`bash tools/fresh-install/run.sh`) n'a pas encore abouti : à refaire. Reste, dans un second temps, à la demande de l'utilisateur : l'essai sur Sepolia.
 
+- **Après le lot 7** (27/11/2026), commité sur `main` (envoi sur `origin` à faire par l'utilisateur) : concepteur en schéma de briques (`frontend/projects/designer/src/app/workflow/workflow-builder`), avant / après à l'approbation ; `docs/DECISIONS.md`, dernière section.
+
 Depuis cette session, l'accès SSH à GitHub ne fonctionne pas : l'utilisateur envoie lui-même.
 
 Vérification complète : `(cd backend && ./mvnw verify)`, `(cd frontend && ng test --watch=false && ng build wallet && ng build designer)`, `pytest tools`.

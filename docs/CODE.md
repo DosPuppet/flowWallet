@@ -275,8 +275,16 @@ Pages du concepteur (`projects/designer/src/app/pages`) :
 |---|---|
 | `bootstrap.ts` | Initialisation : version initiale, ancre |
 | `home.ts` | Accueil : à approuver, brouillons, invitations, demandes d'enrôlement |
-| `draft.ts`, `draft.html` | Un brouillon : rédaction (dont l'éditeur d'étapes), figer, approuver |
-| `draft-model.ts` | Document de travail d'un brouillon ; un workflow écrit sur une ligne ; `describeChanges` : ce qu'une version change par rapport à celle qu'elle suit |
+| `draft.ts`, `draft.html` | Un brouillon : rédaction (dont le schéma des workflows), figer, approuver |
+| `draft-model.ts` | Document de travail d'un brouillon ; un workflow écrit sur une ligne ; insertion et déplacement d'étapes (`insertStep`, `moveStepToSlot`), nombre de signatures (`signaturesNeeded`) ; `describeChanges` et `changedWorkflows` : ce qu'une version change par rapport à celle qu'elle suit |
+
+Composant du concepteur (`projects/designer/src/app/workflow`) :
+
+| Fichier | Rôle |
+|---|---|
+| `workflow-builder.ts`, `workflow-builder.html` | `designer-workflow-builder` : un workflow en schéma de briques. En édition (`editable`) : palette des groupes, emplacements « + », glisser-déposer natif du navigateur (sans bibliothèque), boutons équivalents pour tout ce qui se glisse, indications de saisie. En lecture : le même schéma, et avec `compareWith` les briques qui diffèrent du workflow d'avant sont surlignées |
+
+Le schéma modifie le workflow sur place, comme le reste du document de travail, et le signale par `changed`. Constaté à l'essai : un composant enfant ne se redessine que si l'une de ses entrées change ; la page lui passe donc `revision`, un compteur qu'elle augmente à chaque modification (membre coché, groupe retiré). Les styles du schéma sont dans `projects/designer/src/styles.css`.
 | `versions.ts` | Chaîne des versions |
 | `journal.ts` | Journal du serveur de workflows |
 
@@ -323,7 +331,7 @@ Elle ne fait partie d'aucune application et n'est servie que par les tests (`too
 | `tests/test_workflow_server.py` | Le parcours complet par l'API, sur les quatre services réels : initialisation, enrôlement, publication, transaction jusqu'au transfert ; rejet, annulation, expiration, rôles |
 | `tests/browser_support.py` | Pour les tests dans le navigateur : la pile et les applications, une personne par contexte de navigateur isolé, les gestes du wallet |
 | `tests/test_wallet.py` | Le wallet dans Chromium, sur le jeu de démonstration : cinq navigateurs isolés jusqu'au transfert ; rejet, annulation, expiration ; clé ; serveur malhonnête |
-| `tests/test_designer.py` | Le concepteur dans Chromium, sept personnes, en partant d'une pile vide : initialisation et ancre, invitations, éditeur d'étapes, approbation, application dans le wallet ; nouvelle version ; refus ; serveur malhonnête |
+| `tests/test_designer.py` | Le concepteur dans Chromium, sept personnes, en partant d'une pile vide : initialisation et ancre, invitations, schéma des workflows (boutons et glisser-déposer), approbation, application dans le wallet ; nouvelle version ; refus ; serveur malhonnête |
 | `tests/test_schemas.py` | Schémas JSON contre les vecteurs ; accord entre les schémas et le lecteur d'objets Java |
 | `tests/test_vectors_reproducible.py` | Les fichiers de vecteurs sont ceux que les producteurs écrivent |
 | `run_local.py` | La commande du lancement local : `start`, `status`, `stop`, `anchor`, `fund`, `balance`, `reset` ; elle ne fait qu'analyser la ligne de commande et afficher |
